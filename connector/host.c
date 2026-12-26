@@ -1,11 +1,12 @@
 // The connector: gives the AssemblyScript app a window, letters and a keyboard on KolibriOS.
 #include "app.h"
-#define W 61
-#define H 26
+#define WIDE 126                                                    // most letters across, and most rows
+#define TALL 64
+static int W=61,H=26,left0=8,top0=10,full;                          // letters across and down, where they start, full screen or not
 typedef unsigned uint;
 
 // Two sides of a split screen are two whole copies of the app, each with its own memory and letters.
-struct w2c_env{char scr_[H][W+1];u8 at_[H][W];int cx_,cy_,ink_,cursor_,theme_,from_,to_,drag_,want_;char url_[4100];w2c_app app_;int on;u8 mem_[524288] __attribute__((aligned(16)));};
+struct w2c_env{char scr_[TALL][WIDE+1];u8 at_[TALL][WIDE];int cx_,cy_,ink_,cursor_,theme_,from_,to_,drag_,want_;char url_[4100];w2c_app app_;int on;u8 mem_[1048576] __attribute__((aligned(16)));};
 static struct w2c_env side[2],*cur=side; static int split;
 #define scr cur->scr_
 #define at cur->at_
@@ -33,13 +34,13 @@ void quit(void){for(;;)sys(-1,0,0,0,0,0);}
 void abort(void){quit();for(;;);}
 void wasm_rt_trap(wasm_rt_trap_t t){(void)t;abort();}
 bool wasm_rt_is_initialized(void){return 1;}
-void wasm_rt_allocate_memory(wasm_rt_memory_t*m,uint64_t p,uint64_t max,bool is64){(void)is64;if(p>8)abort();m->data=mem;m->pages=p;m->max_pages=max;m->size=p*65536;grown=m;}
+void wasm_rt_allocate_memory(wasm_rt_memory_t*m,uint64_t p,uint64_t max,bool is64){(void)is64;if(p>16)abort();m->data=mem;m->pages=p;m->max_pages=max;m->size=p*65536;grown=m;}
 void wasm_rt_free_memory(wasm_rt_memory_t*m){(void)m;}
 uint64_t wasm_rt_grow_memory(wasm_rt_memory_t*m,uint64_t d){return d?(uint64_t)-1:m->pages;}
 
-void w2c_env_clear(struct w2c_env*e){(void)e;for(int y=0;y<H;y++)memset(scr[y],' ',W);memset(at,0,H*W);cx=cy=0;}
-static void nl(void){cx=0;if(++cy==H){memmove(scr[0],scr[1],(H-1)*(W+1));memset(scr[H-1],' ',W);memmove(at[0],at[1],(H-1)*W);memset(at[H-1],0,W);cy=H-1;}}
-void w2c_env_put(struct w2c_env*e,u32 c){(void)e;if(c==10)nl();else if(c==8){if(!cx&&cy){cy--;cx=W;}if(cx){scr[cy][--cx]=' ';at[cy][cx]=0;}}else{if(cx==W)nl();at[cy][cx]=ink;scr[cy][cx++]=c;}}
+void w2c_env_clear(struct w2c_env*e){(void)e;for(int y=0;y<TALL;y++)memset(scr[y],' ',WIDE);memset(at,0,sizeof at);cx=cy=0;}
+static void nl(void){cx=0;if(++cy==H){memmove(scr[0],scr[1],(H-1)*(WIDE+1));memset(scr[H-1],' ',WIDE);memmove(at[0],at[1],(H-1)*WIDE);memset(at[H-1],0,WIDE);cy=H-1;}}
+void w2c_env_put(struct w2c_env*e,u32 c){(void)e;if(c==10)nl();else if(c==8){if(!cx&&cy){cy--;cx=W;}if(cx){scr[cy][--cx]=' ';at[cy][cx]=0;}}else{if(cx>=W)nl();at[cy][cx]=ink;scr[cy][cx++]=c;}}
 void w2c_env_style(struct w2c_env*e,u32 n){(void)e;if(n<4)ink=n;else if(n>=16&&n<20)theme=n-16;else if(n==32)cursor=0;else if(n==33)cursor=1;}
 
 
@@ -51,27 +52,27 @@ static int active;                                                  // which sid
 static int lit(int c){int a=from<to?from:to,b=from<to?to:from;return from>=0&&a!=b&&c>=a&&c<b;}
 static void work(void); static void draw(void);
 static const int inks[4][3]={{0x00FF9C,0x00A868,0xB8FFE4},{0xFFB000,0xB07800,0xFFE0A0},{0xE8E8E8,0x909090,0x7FD0FF},{0x5FB8FF,0x3A7CB0,0xC8E8FF}}; // normal, dim, bright
-static int left(void){return 8+(cur-side)*(W*8+12);}
+static int left(void){return left0+(cur-side)*(W*8+12);}
 static void lines(void){
   int blink=cursor&&cx<W&&(!split||active==cur-side); char k=scr[cy][cx<W?cx:0]; if(blink)scr[cy][cx]='_';
   for(int y=0;y<H;y++)for(int x=0,s;x<W;x=s){
     int on=lit(y*W+x),i=at[y][x]; for(s=x+1;s<W&&lit(y*W+s)==on&&at[y][s]==i;s++);
     int flip=on||i==1,c=inks[theme][i==2?1:i==3?2:0];
-    sys(4,((left()+x*8)<<16)+10+y*16,0x50000000|(flip?0x101418:c),(int)scr[y]+x,s-x,flip?inks[theme][0]:0x101418);
+    sys(4,((left()+x*8)<<16)+top0+y*16,0x50000000|(flip?0x101418:c),(int)scr[y]+x,s-x,flip?inks[theme][0]:0x101418);
   }
   if(blink)scr[cy][cx]=k;
 }
 static void work(void);
 static void bars(void){                                            // a bright line over the side you're using
   if(!split)return; struct w2c_env*was=cur;
-  for(int i=0;i<2;i++){cur=side+i;sys(13,((left()-4)<<16)+W*8+8,(3<<16)+3,i==active?inks[theme][0]:0x2A333B,0,0);}
-  cur=was; sys(13,((W*8+13)<<16)+2,(3<<16)+H*16+10,0x2A333B,0,0);
+  for(int i=0;i<2;i++){cur=side+i;sys(13,((left()-4)<<16)+W*8+8,(top0-7<<16)+3,i==active?inks[theme][0]:0x2A333B,0,0);}
+  cur=was; sys(13,((left0+W*8+5)<<16)+2,(top0-7<<16)+H*16+10,0x2A333B,0,0);
 }
 static void use(int i){if(i!=active&&(split||!i)){active=i;struct w2c_env*was=cur;cur=side;lines();if(split){cur=side+1;lines();}cur=was;bars();}}
 static void mouse(void){
-  int p=sys(37,1,0,0,0,0),b=sys(37,2,0,0,0,0)&1,i=split&&(p>>16)>W*8+14; static int held;
+  int p=sys(37,1,0,0,0,0),b=sys(37,2,0,0,0,0)&1,i=split&&(p>>16)>left0+W*8+6; static int held;
   if(!held){if(b)use(i);cur=side+(b?active:i);} else cur=side+active;
-  held=b; int x=(p>>16)-left(),y=(short)p-10;
+  held=b; int x=(p>>16)-left(),y=(short)p-top0;
   int w=(short)sys(37,7,0,0,0,0); if(w){w2c_app_wheel(&app,w);lines();}
   if(!b){cur=side+active;x=(p>>16)-left();int d=dragging;dragging=0;if(d==1&&from==to&&from>=0){int c=from,col=(x<0?0:x>=W*8?W-1:x/8);from=to=-1;w2c_app_click(&app,col,c/W);work();lines();}return;}
   if(!dragging){dragging=(x>=-12&&x<W*8+12&&y>=0&&y<H*16)?1:2;if(dragging==1)from=to=-1;}
@@ -80,11 +81,30 @@ static void mouse(void){
   int c=y*W+x,old=to; if(from<0)from=c; to=c; if(old!=to)lines();
 }
 static int wide(void){return split?W*16+37:W*8+25;}
+static int screenw(void){return (u32)sys(14,0,0,0,0,0)>>16;}       // both are one less than the real size
+static int screenh(void){return sys(14,0,0,0,0,0)&0xffff;}
+static int tall(void){return H*16+24+sys(48,4,0,0,0,0);}
 static void draw(void){
-  int skin=sys(48,4,0,0,0,0); struct w2c_env*was=cur;
+  struct w2c_env*was=cur;
   sys(12,1,0,0,0,0);
-  sys(0,(120<<16)+wide(),(60<<16)+(H*16+24+skin),0x34101418,0,(int)"maddis-os (AssemblyScript)");
+  if(full){sys(0,screenw(),screenh(),0x01101418,0,0);sys(13,screenw()+1,screenh()+1,0x101418,0,0);}   // no frame, just us
+  else sys(0,(120<<16)+wide(),(60<<16)+tall(),0x34101418,0,(int)"maddis-os (AssemblyScript)");
+  if(!full)sys(71,1,(int)"maddis-os (AssemblyScript)",0,0,0);        // KolibriOS forgets the title if we started without a frame
   cur=side; lines(); if(split){cur=side+1;lines();} bars(); cur=was; sys(12,2,0,0,0,0);
+}
+// Works out how many letters fit, sizes the window, and tells the app. For full screen on or off, and for splitting.
+static void layout(void){
+  int sw=screenw()+1,sh=screenh()+1,w=61,h=26;
+  if(full){w=split?(sw-20)/16:(sw-16)/8;h=(sh-16)/16;if(w>WIDE)w=WIDE;if(h>TALL)h=TALL;}
+  W=w;H=h; left0=full?(sw-(split?w*16+12:w*8))/2:8; top0=full?(sh-h*16)/2:10;
+  sys(18,25,2,-1,full,0);                                          // in full screen, stay above the KolibriOS taskbar
+  if(full)sys(67,0,0,sw-1,sh-1,0); else sys(67,split?5:120,60,wide(),tall(),0);   // a 1024 screen just fits two sides
+  struct w2c_env*was=cur;
+  for(int i=0;i<2;i++){cur=side+i;if(!cur->on)continue; from=to=-1;
+    if(cy>=H){int d=cy-H+1;memmove(scr[0],scr[d],H*(WIDE+1));memmove(at[0],at[d],H*WIDE);cy=H-1;}   // keep the last lines of the terminal
+    for(int y=H;y<TALL;y++){memset(scr[y],' ',WIDE);memset(at[y],0,WIDE);}
+    w2c_app_size(&app,W,H);}
+  cur=was;
 }
 
 // ---- files ----
@@ -116,7 +136,7 @@ static int english(int k){                                        // physical ke
     static const int pad[]={262,256,260,'-',258,'5',259,'+',263,257,261,0,127};
     return num&&pad[k-0x47]!='-'&&pad[k-0x47]!='+'?"789-456+1230."[k-0x47]:pad[k-0x47]>=127||!e?pad[k-0x47]:0;}
   if(e)return k==0x1C?13:k==0x35?'/':0;
-  if(k==0x3C)return 1002; if(k==0x3D)return 1003;                 // F2 split, F3 other side
+  if(k==0x3C)return 1002; if(k==0x3D)return 1003; if(k==0x57)return 1004;   // F2 split, F3 other side, F11 full screen
   if(k>=(int)sizeof low-1)return 0; int c=low[k];
   if(m&12)return c=='c'?3:c=='v'?22:c=='l'?12:c=='f'?6:c=='d'?4:c=='o'?15:c=='n'?14:0;
   if(m&0x30)return 0;
@@ -158,7 +178,7 @@ static int lookup(const char*h,u8*ip){                            // name -> add
   }
   return 0;
 }
-static u8 file_[65536]; static int flen;
+static u8 file_[400000]; static int flen;
 static bool same(const char*a,const char*b){for(;*b;a++,b++)if(*a!=*b&&(*a|32)!=*b)return 0;return 1;}
 // Reads a page. keep=1 stores it in file_, keep=0 gives it to the app. Returns a problem number, 0 = fine.
 // post, if given, is text to send. Only our own PC gets the X-Maddis line.
@@ -224,7 +244,7 @@ static void paste(void){
   if(text[0])w2c_app_event(&app,6);
 }
 static int claude(void){                                           // your PC passes the question on
-  int r=get(HOME "/ask",7,url); if(!r){file_[flen<65535?flen:65535]=0;feed((char*)file_);} return r;
+  int r=get(HOME "/ask",7,url); if(!r){file_[flen<(int)sizeof file_-1?flen:(int)sizeof file_-1]=0;feed((char*)file_);} return r;
 }
 // ---- the tiny web server (server/hello.c), which keeps its log in memory we both can see ----
 struct log{int count,beat,quit;u8 ip[32][4];}; static volatile struct log*logs; static int logged;
@@ -287,12 +307,19 @@ static void save(void){
 static int update(void);
 static void splitto(int n){                                        // 1 = two sides, 0 = back to one
   if(n==split)return; split=n; if(!n)active=0;
-  sys(67,n?5:120,-1,wide(),-1,0); // a 1024 screen just fits two sides
-  if(n&&!side[1].on){struct w2c_env*was=cur;cur=side+1;from=to=-1;cursor=1;cur->on=1;w2c_env_clear(0);wasm2c_app_instantiate(&app,cur);w2c_app_start(&app);work();cur=was;}
+  layout();
+  if(n&&!side[1].on){struct w2c_env*was=cur;cur=side+1;from=to=-1;cursor=1;cur->on=1;w2c_env_clear(0);wasm2c_app_instantiate(&app,cur);w2c_app_start(&app);work();w2c_app_size(&app,W,H);cur=was;}
   draw();
 }
 static void other(void){                                           // the other side reads the settings again
   struct w2c_env*was=cur; cur=cur==side?side+1:side; if(cur->on){w2c_app_refresh(&app);work();if(split||cur==side)lines();} cur=was;
+}
+static int fullscreen(void){                                       // "s" is the setting, asked once when we open
+  static int began; if(url[0]=='s'){if(began++||full)return 0;} full=!full; layout(); draw(); return 0;
+}
+static int music(int play){                                        // your PC makes the sound
+  static int began; if(play&&url[0]=='s'&&began++)return 0;
+  return get(HOME "/music",5,!play?"x":url[0]=='s'?"s":"p");
 }
 static int newchat(void){return get(HOME "/new",5,"x");}
 static void work(void){                                            // do what the app asked for
@@ -301,7 +328,7 @@ static void work(void){                                            // do what th
     if(w==5){save();other();continue;}
     if(w==8){savebooks();other();continue;}
     if(split||cur==side)lines();
-    int r=w==1?list():w==2?page():w==4?claude():w==6?load():w==7?get(HOME "/open",5,url):w==9?books_():w==10?serve():w==11?(splitto(!split),0):w==12?speed():w==13?(logs?(logs->quit=1,logs=0,0):1):w==14?newchat():update();
+    int r=w==1?list():w==2?page():w==4?claude():w==6?load():w==7?get(HOME "/open",5,url):w==9?books_():w==10?serve():w==11?(splitto(!split),0):w==12?speed():w==13?(logs?(logs->quit=1,logs=0,0):1):w==14?newchat():w==15?fullscreen():w==16?music(1):w==17?music(0):update();
     w2c_app_done(&app,r);
     if(w==10&&!r){                                                 // terminal on this side, the page on the other
       struct w2c_env*was=cur; splitto(1); cur=was==side?side+1:side; w2c_app_local(&app); work(); lines(); cur=was; bars();
@@ -324,6 +351,7 @@ void main_(void){
       k=english(k>>8); if(!k)continue;
       if(k==1002){splitto(!split);use(split);cur=side+active;continue;}
       if(k==1003){if(split){use(!active);cur=side+active;}continue;}
+      if(k==1004){url[0]=0;fullscreen();continue;}
       if(k==22)paste();
       else if(k==3&&from>=0&&from!=to)copy();
       else{from=to=-1; w2c_app_key(&app,k);}

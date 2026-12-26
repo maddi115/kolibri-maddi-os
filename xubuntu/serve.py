@@ -6,8 +6,9 @@
 # /books  remembers your bookmarks on the stick
 # /save   remembers your settings on the stick
 # /ask    sends your question to Claude, using Claude Code on this PC
+# /music  plays song.mp3 from the stick, or stops it
 # /clip    shares copy and paste, only when you press Ctrl+C or Ctrl+V in maddis-os
-import html, http.client, http.server, json, ipaddress, os, re, shutil, socket, subprocess, tempfile, unicodedata
+import atexit, html, http.client, http.server, json, ipaddress, os, re, shutil, signal, socket, subprocess, tempfile, unicodedata
 import urllib.error, urllib.parse, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLAIN = str.maketrans({'\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u2013': '-', '\u2014': '-', '\u2026': '...', '\u00a0': ' '})
@@ -51,7 +52,7 @@ def page(url):
         url = urllib.parse.quote(url, safe="%/:=&?~#+!$,;'@()*[]")
         check(url)
         if (urllib.parse.urlsplit(url).hostname or '') == 'hn.algolia.com': return news(url)
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) maddis-os/5.1', 'Accept': 'text/html,text/plain', 'Accept-Language': 'en'})
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) maddis-os/5.2', 'Accept': 'text/html,text/plain', 'Accept-Language': 'en'})
         with WEB.open(req, timeout=20) as r:
             kind, url = r.headers.get_content_type(), r.geturl()
             if not (kind.startswith('text/') or kind in ('application/xhtml+xml', 'application/json')): return say("That's a file, not a page (%s)." % kind)
@@ -73,7 +74,7 @@ def ask(question):
     prompt = (f'Our chat so far:\n\n{past}\nMy new message:\n{question}' if past else question).encode()
     try:  # no tools: it can only answer, never touch your files
         r = subprocess.run(['claude', '-p', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--system-prompt',
-            'You are chatting inside maddis-os, a tiny 60-column terminal. Answer only the new message, using the chat so far. '
+            'You are chatting inside maddis-os, a tiny terminal. Answer only the new message, using the chat so far. '
             'Use plain ASCII text, no markdown, under 250 words.'],
             input=prompt, capture_output=True, timeout=110, cwd=tempfile.gettempdir())
     except subprocess.TimeoutExpired:
@@ -97,6 +98,23 @@ def show(url):  # web pages only, nothing else can be opened this way
     subprocess.Popen(['xdg-open', url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return b'ok'
 
+PLAYERS = (['mpv', '--no-video', '--really-quiet'], ['ffplay', '-nodisp', '-autoexit', '-loglevel', 'quiet'], ['mpg123', '-q'],
+           ['cvlc', '-q', '--play-and-exit'], ['gst-play-1.0', '-q', '--no-interactive'])
+song, played = None, False
+def music(what):  # s = maddis-os just opened (once per window), p = play, x = stop
+    global song, played
+    playing = song and song.poll() is None
+    if what == b's' and played: return b'ok'
+    if playing: song.terminate(); song.wait()
+    if what == b'x': return b'ok' if playing else b''
+    played = True
+    file, player = os.path.join(HERE, 'song.mp3'), next((p for p in PLAYERS if shutil.which(p[0])), None)
+    if not player or not os.path.isfile(file): return b''
+    song = subprocess.Popen(player + [file], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return b'ok'
+atexit.register(lambda: song and song.poll() is None and song.terminate())
+signal.signal(signal.SIGTERM, lambda *a: exit())  # the window closed: stop the song too
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def ours(self):  # a web page in your browser can't fake both of these
         return self.headers.get('X-Maddis') == '1' and self.headers.get('Host') == '10.0.2.2'
@@ -114,9 +132,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply(body)
     def do_POST(self):
         size = int(self.headers.get('Content-Length') or 0)
-        if not self.ours() or self.path not in ('/clip', '/ask', '/page', '/save', '/open', '/books', '/new') or not 0 < size <= 4100: return self.reply(b'')
+        if not self.ours() or self.path not in ('/clip', '/ask', '/page', '/save', '/open', '/books', '/new', '/music') or not 0 < size <= 4100: return self.reply(b'')
         if self.path == '/ask': return self.reply(ask(self.rfile.read(size)))
         if self.path == '/page': return self.reply(page(self.rfile.read(size).decode('ascii', 'replace')))
+        if self.path == '/music': return self.reply(music(self.rfile.read(size)))
         if self.path == '/new':
             self.rfile.read(size); CHAT.clear(); return self.reply(b'ok')
         if self.path == '/open':

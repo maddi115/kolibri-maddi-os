@@ -1,6 +1,23 @@
 # Checklist
 
-## v5.1 (this version)
+## v5.2 (this version)
+
+**Full screen**
+- [x] F11 turns it on and off, and pages re-fit
+- [x] Split screen works in it
+- [x] A setting to start in full screen
+
+**Startup song**
+- [x] Plays once at start, stops when the window closes
+- [x] On or off in Settings, plus `music` and `music stop`
+- [x] Never goes on GitHub
+- [ ] Hear it on the real PC
+
+**Docs**
+- [x] Short README, with the speed test
+- [x] HOW-IT-WORKS.md
+
+## v5.1
 
 **Nothing opens outside**
 - [x] Firefox only opens with Ctrl+O

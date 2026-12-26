@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds everything from source. Needs: node, wabt, gcc-multilib (sudo apt install nodejs npm wabt gcc-multilib)
 set -e; cd "$(dirname "$0")"; mkdir -p bin build
-${ASC:-npx -y -p assemblyscript asc} app/app.ts -O3 --noAssert --runtime stub --use abort= --initialMemory 6 -o app/app.wasm
+${ASC:-npx -y -p assemblyscript asc} app/app.ts -O3 --noAssert --runtime stub --use abort= --initialMemory 16 -o app/app.wasm
 wasm2c app/app.wasm -n app -o build/app.c
 F="-m32 -march=i586 -std=gnu99 -Os -ffreestanding -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables -fcf-protection=none -ffunction-sections -DNDEBUG -DWASM_RT_USE_STACK_DEPTH_COUNT=0 -w -Ibuild"
 kolibri(){ out=$1; shift; ld -m elf_i386 --gc-sections -T connector/link.ld build/head.o "$@" -o build/$out.elf 2>/dev/null; objcopy -O binary -j .text build/$out.elf bin/$out; }

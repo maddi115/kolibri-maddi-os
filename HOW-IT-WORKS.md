@@ -1,0 +1,268 @@
+# How it works
+
+Short steps, plain words, nothing left out.
+
+- [The whole path](#the-whole-path)
+- [What the words mean](#what-the-words-mean)
+- [What each file does](#what-each-file-does)
+- [What happens when you...](#what-happens-when-you)
+- [Who does what: KolibriOS or Xubuntu](#who-does-what-kolibrios-or-xubuntu)
+- [KolibriOS surprises, and how we got around them](#kolibrios-surprises-and-how-we-got-around-them)
+- [Build it, test it, add a command](#build-it-test-it-add-a-command)
+- [What's proven and what isn't](#whats-proven-and-what-isnt)
+
+## The whole path
+
+```
+                 you write
+              app/app.ts  (AssemblyScript)
+                    |
+                    |  asc turns it into
+                    v
+              app/app.wasm
+               /          \
+     in a browser          for KolibriOS
+             /              \
+            v                v
+   web/index.html        wasm2c turns it into C
+   (wasm inside)              |
+            |                 |  + connector/host.c  (window, keys, internet)
+            v                 v
+     any browser          gcc makes x86
+                              |
+                              v
+                        bin/maddis
+                              |
+                              v
+                KolibriOS, in a QEMU window on Xubuntu
+```
+
+1. You write `app.ts`.
+2. It becomes **one** `app.wasm`.
+3. A browser runs that file as it is.
+4. For KolibriOS, the wasm is turned into C, then into an x86 program. There is no wasm left in it, and nothing is translated while it runs.
+
+**The trick that makes this work:** the app only knows four outside functions.
+
+| Function | What it asks for |
+|---|---|
+| `put` | show one letter |
+| `clear` | wipe the screen |
+| `style` | change color, or show the typing line |
+| `ask` | do something for me: open a page, save settings, split the screen... |
+
+Anything that gives it those four can run it. That is all a **connector** is. There are two: `connector/host.c` for KolibriOS and the script in `web/template.html` for browsers.
+
+When the answer to `ask` arrives, the connector calls `feed` once per letter, then `done`.
+
+## What the words mean
+
+| Word | Plain meaning |
+|---|---|
+| **x86** | The code a PC chip runs directly. It's a finished file. |
+| **Assembly** | x86 written as words, so a person can write it. KolibriOS is written in it. |
+| **C** | A language close to the machine. gcc turns it into x86. |
+| **AssemblyScript** | A language that looks like TypeScript. It turns into wasm. Not the same thing as assembly. |
+| **wasm** (WebAssembly) | A finished file that browsers run in a safe box, on any kind of chip. |
+| **wasm2c** | A tool that rewrites wasm as C. |
+| **Connector** | The small layer between the app and the system it runs on. |
+| **QEMU** | Makes a pretend PC in a window. KolibriOS runs in it. |
+| **System call** | How a program asks KolibriOS for something. It's `int 0x40` in the code. |
+| **Socket** | One end of an internet connection. |
+| **localhost / 127.0.0.1** | "This computer itself." |
+
+## What each file does
+
+| File | What it does | Change it when you want to... |
+|---|---|---|
+| `app/app.ts` | The menu, web reader, chat, settings and commands | change almost anything you can see |
+| `app/app.wasm` | The finished app | never by hand, the build makes it |
+| `connector/host.c` | Window, keys, mouse, clipboard, internet, split and full screen | add something only KolibriOS can do |
+| `connector/head.s`, `link.ld` | The first bytes of a KolibriOS program, and its layout in memory | almost never |
+| `server/hello.c` | The tiny web server | change the page it sends |
+| `server/linux.c`, `speed.py` | The same server for Linux, and a test to compare them | measure network speed |
+| `web/template.html` | The browser connector | change the browser version |
+| `web/index.html` | The finished browser version, one file | never by hand, the build makes it |
+| `xubuntu/serve.py` | The helper: https, clipboard, song, chat, saving | add something your PC should do |
+| `xubuntu/start.sh`, `open.sh` | Open the window and start the helper | change the window or its memory |
+| `bench/` | The speed test in the README | test another job |
+| `install.sh` | Puts everything on the stick | change what gets installed |
+| `build.sh` | Makes every finished file | add a new program |
+
+In `server/hello.c`, the page's size is written by hand (`Content-Length: 212`). If you change the words, change that number too.
+
+## What happens when you...
+
+**...press a key**
+1. KolibriOS tells `host.c` which key moved.
+2. `host.c` turns it into a letter, always US English.
+3. F2, F3 and F11 are handled right there. Everything else goes to `key()` in the app.
+4. The app changes its screen with `put` and `style`.
+5. `host.c` draws the letters in the window.
+
+**...open a page**
+1. The app calls `ask(2, address)`.
+2. `host.c` sends the address to the helper on Xubuntu, because KolibriOS programs here can't do https.
+3. The helper checks it's a real website, gets it, and removes scripts and styles.
+4. The page comes back as plain HTML. The app reads it one letter at a time and turns it into rows of text and links.
+5. It looks for a search box and for sign in, sign out and create account links.
+
+A plain `http://` address still loads if the helper is off. KolibriOS gets it by itself.
+
+**...open `localhost:8080`**
+1. `host.c` sees "localhost" and doesn't ask the helper.
+2. It connects to `127.0.0.1`, port 80, where the tiny web server is.
+3. KolibriOS answers KolibriOS. Nothing leaves the window.
+
+Your PC sees that same server as `localhost:8080`, because QEMU passes port 8080 on your PC to port 80 inside.
+
+**...type `serve`**
+1. `host.c` starts `hello`, a separate program.
+2. Both programs share a small piece of memory.
+3. `hello` writes each visitor's address there.
+4. maddis-os reads it and prints "visitor 3: ..." in the terminal.
+5. If maddis-os closes, `hello` notices within about 10 seconds and closes too.
+
+**...split the screen**
+There are two whole copies of the app, each with its own memory. That's why one side can't break the other's page. `host.c` sends your keys to the side with the bright line.
+
+**...press F11**
+1. `host.c` works out how many letters fit (126 across and 47 down on a 1024 x 768 screen).
+2. It takes off the window frame and fills the screen.
+3. It calls `size()` in the app, which cuts the page's lines again to fit and keeps your place.
+
+**...send a chat message**
+1. The app sends it to the helper.
+2. The helper adds the chat so far and asks the Claude Code program on your PC. It gives it no tools, so it can only answer. It can't touch your files.
+3. The answer comes back as text. The chat is forgotten when the window closes.
+
+This needs Claude Code installed and signed in on Xubuntu. Everything else works without it.
+
+**...start it with a song**
+1. The app loads your settings.
+2. If the song is on, it asks the helper once.
+3. The helper plays `song.mp3` from the stick with the first player it finds (mpv, ffplay, mpg123, VLC or GStreamer).
+4. When the window closes, the helper stops the song.
+
+Xubuntu makes the sound, not KolibriOS.
+
+## Who does what: KolibriOS or Xubuntu
+
+| Job | KolibriOS alone | Needs Xubuntu |
+|---|---|---|
+| Menu, terminal, split and full screen | Yes | |
+| Tiny web server, `speed`, `localhost` | Yes | |
+| Plain `http://` pages | Yes | |
+| `https://` pages, so nearly all websites | | Yes |
+| Copy and paste inside KolibriOS | Yes | |
+| Copy and paste with Xubuntu | | Yes |
+| Chat | | Yes |
+| Startup song | | Yes |
+| Keeping settings and bookmarks after you close | | Yes |
+| Opening Firefox with Ctrl+O | | Yes |
+
+Why does saving need Xubuntu? QEMU runs with `-snapshot`, so nothing inside the window can change the stick. The helper saves two small files instead: `maddis.set` and `maddis.web`.
+
+**The helper's safety rules**
+- It only listens to this PC.
+- It only answers requests that carry two marks a web page in your browser can't fake.
+- It refuses files, this PC's own address, and home network addresses.
+- It only opens Firefox for `http://` and `https://` addresses.
+
+## KolibriOS surprises, and how we got around them
+
+**1. `accept` gives garbage when nobody is waiting**
+In the kernel's `socket.inc`, the "nobody is there" path writes its answer 8 bytes off. So the program sees a wrong number, and one of its registers is damaged.
+*Fix:* `hello.c` protects that register, and checks if a real visitor's address arrived.
+
+**2. Hanging up first can leak a connection**
+In `tcp_input.inc`, the other side's goodbye is only taken while the connection is fully open. If KolibriOS hung up first, the goodbye is dropped and the connection stays in memory for good. We hit this when KolibriOS visited itself about 235 times, which is two connections each time. After that, the network stopped.
+*Fix:* let the other side hang up first. The `speed` test sends all its pages down one connection.
+*To be fair:* 700 normal pages in a row from the helper were fine with and without the fix.
+
+**3. It can't visit its own network address**
+Traffic to its own address goes out the network card, where nobody answers.
+*Fix:* use `127.0.0.1`.
+
+**4. Ctrl+Shift changes the keyboard to Russian**
+*Fix:* `host.c` reads which key was pressed, not which letter KolibriOS thinks it is. So it's always US English.
+
+**5. Resizing a window waits for the wallpaper**
+If the wallpaper was never drawn, a resize waits forever. The normal desktop always draws one, so you won't see this. It only froze our small test system.
+
+**6. The title goes missing**
+If a program starts without a window frame, KolibriOS throws its title away.
+*Fix:* `host.c` sets the title again when it draws the window.
+
+**7. A 1024 wide screen is tight**
+Two sides of 61 letters only just fit. That's why a normal side is 61 letters wide.
+
+**8. The simple clock is slow**
+It ticks 100 times a second. A test shorter than that says 0 or 10 ms.
+*Fix:* `speed` asks for 3,000 pages, so the time is long enough to measure.
+
+**One bug of our own:** `update` stopped working when the program grew past 64 KB, because the download space in `host.c` was only that big. It's 400 KB now (`file_`). If the program ever gets bigger than that, `update` will say "no update found" again.
+
+## Build it, test it, add a command
+
+**Build**
+
+```bash
+sudo apt install nodejs npm wabt gcc-multilib
+bash build.sh
+bash install.sh
+```
+
+If maddis-os is open, type `update` in it to get the new one without closing the window. Changes to `xubuntu/serve.py` need the window closed and opened again.
+
+**Test quickly:** open `web/index.html` in a browser. Most screens work there. Split screen, full screen, the server, the song and the chat don't.
+
+**Add your own command**
+1. Open `app/app.ts` and find the function `run()`.
+2. Find this line:
+
+   ```ts
+   else if (is("about")) banner();
+   ```
+
+3. Put this just before it:
+
+   ```ts
+   else if (is("hi")) print("hi there!\n");
+   ```
+
+4. Build and install, type `update`, then type `hi`.
+
+**Add something only the system can do** (this is how `music` works)
+1. Pick a new number for `ask`. 1 to 17 are taken. The list is at the top of `app.ts`.
+2. In `app.ts`, set `waiting` to it and call `ask`. Handle the answer in `done()`.
+3. In `host.c`, add it to `work()`.
+4. In `web/template.html`, do it there too, or let it say no.
+
+**Measure network speed:** type `serve` in maddis-os, then run `python3 server/speed.py` on Xubuntu.
+
+| One page, asked for from Linux | Time | Pages per second |
+|---|---|---|
+| KolibriOS in QEMU, without KVM | about 0.7 ms | about 1,300 |
+| The same server on Linux | about 0.06 ms | about 15,000 |
+
+The `speed` command inside maddis-os showed about 20,000 a second. That's KolibriOS talking to itself down one connection, so don't compare it with this table.
+
+## What's proven and what isn't
+
+**Seen on a real PC**
+- KolibriOS and maddis-os run in the QEMU window from the USB stick
+- Firefox on that PC opened the page KolibriOS sent
+
+**Tested only in a small KolibriOS built from source, with stand-in web pages and a stand-in chat**
+- Split screen, full screen, re-fitting pages
+- `localhost` inside, live visitors, `speed`
+- Search boxes, sign-in links, bookmarks, history
+- The song starting and stopping, with a stand-in player
+
+**Not proven yet**
+- Real websites and real search results
+- Real chat answers
+- Opening the page from a phone
+- The song on a real PC's speakers
+- Starting the PC straight into KolibriOS, without Xubuntu

@@ -19,7 +19,7 @@ if(w==5){try{localStorage.maddis=u}catch{}return work()}
 if(w==6){let v="";try{v=localStorage.maddis||""}catch{}return end(v,0)}
 if(w==8){try{localStorage.maddisbooks=u}catch{}return work()}
 if(w==9){let v="";try{v=localStorage.maddisbooks||""}catch{}return end(v.trim()&&v,0)}
-if(w==7)return end("",open(u,"_blank")?0:0);if(w>9)return end("",w==14?0:1); // no web server or split screen in a browser
+if(w==7)return end("",open(u,"_blank")?0:0);if(w>9)return end("",w==14?0:w==16?7:1); // no web server, split screen or song in a browser
 
 if(w==3)return location.reload();if(w==1)return end("maddis (this web page)\n",0);if(w==4)return end("",7);
 stop=new AbortController;const l=/^https?:/.test(u)?u:"https://"+u;

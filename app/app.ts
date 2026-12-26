@@ -6,9 +6,11 @@
 @external("env", "ask") declare function ask(what: i32, text: usize, len: i32): void;
 // what: 1 list apps, 2 open web page, 3 update, 4 ask Claude, 5 save settings, 6 load settings,
 //       7 open in the real browser (only for Ctrl+O), 8 save bookmarks, 9 load bookmarks, 10 start the web server,
-//       11 split or unsplit the screen, 12 speed test, 13 stop the web server, 14 forget the Claude chat
+//       11 split or unsplit the screen, 12 speed test, 13 stop the web server, 14 forget the Claude chat,
+//       15 full screen on or off ("s" = we just started), 16 play the startup song ("s" again), 17 stop the song
 
-const W = 61, H = 26, TOP = 5, VIEW = H - TOP - 1;   // screen size, and where a web page starts
+const TOP = 5, WIDE = 126;                        // where a web page starts, and the widest a line can get
+let W = 61, H = 26, VIEW = H - TOP - 1;           // screen size, in letters. size() changes it for full screen
 const UP = 256, DOWN = 257, LEFT = 258, RIGHT = 259, PGUP = 260, PGDN = 261, HOME = 262, END = 263, ESC = 27, DEL = 127;
 const MENU = 0, TYPE = 1, PAGE = 2, SETTINGS = 3, LIST = 4, SHELL = 5, APP = 6, BOOK = 7;
 let mode = MENU, pick = 0, waiting = 0;
@@ -35,12 +37,13 @@ function choice(i: i32, s: string, more: string): void {   // one line you can p
 }
 
 // ---- settings, kept as a few letters: color, start screen, checklist ticks ----
-let color = 0, startShell = 0, got = 0;
+let color = 0, startShell = 0, startFull = 0, song = 1, got = 0, started = false;
 const TICKS = 13; const tick = memory.data(16); const saved = memory.data(32);
 function save(): void {
   store<u8>(saved, <u8>(48 + color)); store<u8>(saved + 1, <u8>(48 + startShell));
   for (let i = 0; i < TICKS; i++) store<u8>(saved + 2 + i, load<u8>(tick + i) ? 49 : 48);
-  ask(5, saved, 2 + TICKS);
+  store<u8>(saved + 2 + TICKS, <u8>(48 + startFull)); store<u8>(saved + 3 + TICKS, <u8>(48 + song));
+  ask(5, saved, 4 + TICKS);
 }
 function did(i: i32): void { if (!load<u8>(tick + i)) { store<u8>(tick + i, 1); save(); } }
 function colorName(): string { return color == 0 ? "green" : color == 1 ? "amber" : color == 2 ? "white" : "blue"; }
@@ -62,15 +65,17 @@ function draw(): void {
     choice(9, "Settings", "color and start screen");
     choice(10, "Command line", "type commands");
     choice(11, "Update", "open the newest maddis-os");
-    foot(9 + MENUS, " Up/Down pick   Enter open   F2 split   F3 other side");
+    foot(9 + MENUS, " Up/Down pick   Enter open   F2 split   F11 full screen");
   } else if (mode == SETTINGS) {
     top("Settings");
     choice(0, "Color", colorName());
     choice(1, "Start with", startShell ? "command line" : "menu");
-    choice(2, "Clear the checklist", "");
-    choice(3, "Back to menu", "");
-    put(10); style(2); print("   Keyboard is locked to English in maddis-os.\n");
-    foot(8, " Up/Down pick   Enter change   Esc menu");
+    choice(2, "Start in full screen", startFull ? "yes" : "no");
+    choice(3, "Startup song", song ? "on" : "off");
+    choice(4, "Clear the checklist", "");
+    choice(5, "Back to menu", "");
+    put(10); style(2); print("   F11 is full screen, on or off, anytime.\n   Keyboard is locked to English in maddis-os.\n");
+    foot(11, " Up/Down pick   Enter change   Esc menu");
   } else if (mode == LIST) {
     top("Checklist");
     for (let i = 0; i < TICKS; i++) tickLine(i);
@@ -201,9 +206,11 @@ function drawBook(): void {
 
 // ---- the web reader: turns a page into rows of text with links ----
 const ROWS = 900, LINKS = 400, URL = 400;
-const text = memory.data(57600), mark = memory.data(115200);     // letters, and which link each belongs to
+const text = memory.data(113400), mark = memory.data(226800);    // letters, and which link each belongs to. Each row has room for WIDE
+const text2 = memory.data(113400), mark2 = memory.data(226800);  // a copy, only used while the page is fitted to a new width
+const soft = memory.data(900), soft2 = memory.data(900);         // 1 = this row only started because the one above was full
 const urls = memory.data(40000); const urlAt = memory.data(1608), linkRow = memory.data(1608);
-const word = memory.data(64), wmark = memory.data(128), tag = memory.data(1024), ent = memory.data(12);
+const word = memory.data(128), wmark = memory.data(256), tag = memory.data(1024), ent = memory.data(12);
 const title = memory.data(56), here = memory.data(URL), want = memory.data(URL), hist = memory.data(6400), histLen = memory.data(64);
 let rows = 0, col = 0, links = 0, urlEnd = 0, link = 0, pendA = 0, pendLen = 0, wlen = 0, tlen = 0, elen = 0, titleLen = 0;
 let state = 0, skip = 0, quote = 0, head = false, inTitle = false, hereLen = 0, wantLen = 0, hists = 0, scroll = 0, sel = 0, bullet = false, plain = false, firstLine = false;
@@ -220,22 +227,22 @@ let histAt = -1;
 function pageReset(): void {
   rows = 1; col = links = urlEnd = link = pendLen = wlen = tlen = elen = titleLen = state = skip = quote = scroll = sel = 0;
   head = inTitle = bullet = plain = arrow = inForm = passwordBox = ready = false; actLen = fieldLen = labelLen = hiddenLen = score = saidLen = focus = typing = typedLen = msg = 0; fRow = -1; len = 0;
-  memory.fill(acct, 0, 12); memory.fill(text, 32, W); memory.fill(mark, 0, W * 2);
+  memory.fill(acct, 0, 12); memory.fill(text, 32, WIDE); memory.fill(mark, 0, WIDE * 2); store<u8>(soft, 0);
 }
 function newRow(): void {
   col = 0; if (rows >= ROWS) return;
-  memory.fill(text + rows * W, 32, W); memory.fill(mark + rows * W * 2, 0, W * 2); rows++;
+  memory.fill(text + rows * WIDE, 32, WIDE); memory.fill(mark + rows * WIDE * 2, 0, WIDE * 2); store<u8>(soft + rows, 0); rows++;
 }
 function cell(c: i32, m: i32): void {
   if (rows >= ROWS) return;
-  const at = (rows - 1) * W + 1 + col++;
+  const at = (rows - 1) * WIDE + 1 + col++;
   store<u8>(text + at, <u8>c); store<u16>(mark + at * 2, <u16>m);
 }
 function flush(): void {
   if (!wlen) return;
-  if (col && col + 1 + wlen > W - 2) newRow();
+  if (col && col + 1 + wlen > W - 2) { newRow(); store<u8>(soft + rows - 1, 1); }
   if (bullet) { cell(42, 0); cell(32, 0); bullet = false; }
-  else if (col) { const m = <i32>load<u16>(wmark); cell(32, m && m != HEAD && load<u16>(mark + ((rows - 1) * W + col) * 2) == m ? m : 0); }
+  else if (col) { const m = <i32>load<u16>(wmark); cell(32, m && m != HEAD && load<u16>(mark + ((rows - 1) * WIDE + col) * 2) == m ? m : 0); }
   for (let i = 0; i < wlen; i++) {
     const m = <i32>load<u16>(wmark + i * 2);
     if (m && m != HEAD && load<i32>(linkRow + m * 4) < 0) store<i32>(linkRow + m * 4, rows - 1);
@@ -255,7 +262,7 @@ function letter(c: i32): void {
   if (link && saidLen < 24) store<u8>(said + saidLen++, <u8>(c >= 65 && c <= 90 ? c + 32 : c));
   store<u8>(word + wlen, <u8>(c < 127 ? c : 63)); store<u16>(wmark + wlen * 2, <u16>(link ? link : head ? HEAD : 0)); wlen++;
 }
-function line(gap: bool): void { flush(); if (col) newRow(); if (gap && rows > 1 && load<u8>(text + (rows - 2) * W + 1) != 32) newRow(); }
+function line(gap: bool): void { flush(); if (col) newRow(); if (gap && rows > 1 && load<u8>(text + (rows - 2) * WIDE + 1) != 32) newRow(); }
 
 const tag2 = memory.data(URL);                    // the full address of the link being read
 function attr(name: string, n: i32): i32 {        // finds name="..." in the tag; returns its start, sets attrLen
@@ -432,7 +439,7 @@ function drawPage(): void {
   put(10);
   for (let r = 0; r < VIEW; r++) {
     put(10); if (scroll + r >= rows) continue;
-    const row = scroll + r, at = row * W;
+    const row = scroll + r, at = row * WIDE;
     let n = W - 1; while (n && load<u8>(text + at + n - 1) == 32) n--;
     for (let i = 0; i < n; i++) {
       const m = load<u16>(mark + (at + i) * 2), found = hit() && row == fRow && i >= fCol && i < fCol + typedLen;
@@ -442,7 +449,7 @@ function drawPage(): void {
   put(10); style(2);
   if (typing > 1) { style(3); print(typing == 2 ? " Find: " : " Jump to link: "); show(typed, min(typedLen, 30)); put(95); style(2); print(fRow < 0 && typedLen ? "  not found" : typing == 2 ? "  Enter next  Esc stop" : "  Enter open  Esc stop"); }
   else if (msg == 1) print(" Opened in Firefox."); else if (msg == 2) print(" Couldn't open Firefox."); else if (msg == 3) print(" Bookmarked."); else if (msg == 4) print(" Bookmark removed."); else if (msg == 5) print(" Signing in needs Firefox. Press Ctrl+O to open it there.");
-  else if (sel && !focus) { print(" Enter: "); const a = load<i32>(urlAt + sel * 4); show(urls + a, min(load<i32>(urlAt + sel * 4 + 4) - a, 52)); }
+  else if (sel && !focus) { print(" Enter: "); const a = load<i32>(urlAt + sel * 4); show(urls + a, min(load<i32>(urlAt + sel * 4 + 4) - a, W - 9)); }
   else print(claude ? " Enter send   ^N new chat   PgUp/PgDn scroll   Esc menu" : " ^L go to  ^F find  ^D bookmark  Left back  Esc menu");
   style(0);
 }
@@ -474,9 +481,9 @@ function search(row: i32, c0: i32, inLinks: bool): void {  // looks for the type
   for (let k = 0; k <= rows; k++) {
     const r = (row + k) % rows;
     for (let i = k ? 1 : c0; i + typedLen < W; i++) {
-      let j = 0; while (j < typedLen && lower(load<u8>(text + r * W + i + j)) == lower(load<u8>(typed + j))) j++;
+      let j = 0; while (j < typedLen && lower(load<u8>(text + r * WIDE + i + j)) == lower(load<u8>(typed + j))) j++;
       if (j < typedLen) continue;
-      const m = load<u16>(mark + (r * W + i) * 2); if (inLinks && (!m || m == HEAD)) continue;
+      const m = load<u16>(mark + (r * WIDE + i) * 2); if (inLinks && (!m || m == HEAD)) continue;
       fRow = r; fCol = i; if (inLinks) sel = m;
       if (r < scroll || r >= scroll + VIEW) scroll = max(0, min(r - 5, lastTop()));
       return;
@@ -542,7 +549,7 @@ function openUrl(p: usize, n: i32, remember: bool): void {
     if (histAt == 15) { memory.copy(hist, hist + URL, 6000); memory.copy(histLen, histLen + 4, 60); histAt--; }
     histAt++; hists = histAt + 1; memory.copy(hist + histAt * URL, want, wantLen); store<i32>(histLen + histAt * 4, wantLen);
   }
-  style(32); clear(); style(3); print(" Opening "); show(want, min(wantLen, 50)); style(0); print("\n\n Ctrl+C cancels");
+  style(32); clear(); style(3); print(" Opening "); show(want, min(wantLen, W - 11)); style(0); print("\n\n Ctrl+C cancels");
   pageReset(); hereLen = 0; oops = claude = false; firstLine = true; waiting = 2; mode = PAGE; ask(2, want, wantLen);
 }
 function openText(s: string): void { openUrl(want, copy(want, s), true); }
@@ -578,6 +585,29 @@ function askClaude(p: usize, n: i32): void {      // adds your message at the bo
   drawPage(); put(10); waiting = 4; ask(4, typed, n);
 }
 let chatRow = 0;
+// Full screen: the page keeps its words, links and place, but the lines are cut again to fit the new width.
+function refit(): void {
+  flush(); const n = rows, spot = scroll, chatAt = chatRow; memory.copy(text2, text, n * WIDE); memory.copy(mark2, mark, n * WIDE * 2); memory.copy(soft2, soft, n);
+  rows = 0; newRow(); for (let i = 1; i <= links; i++) store<i32>(linkRow + i * 4, -1);
+  let top = 0;
+  for (let r = 0; r < n; r++) {
+    if (r && !load<u8>(soft2 + r)) { flush(); newRow(); }
+    if (r == spot) { flush(); top = rows - 1; } if (r == chatAt) { flush(); chatRow = rows - 1; }
+    const at = r * WIDE; let e = WIDE; while (e && load<u8>(text2 + at + e - 1) == 32) e--;
+    for (let i = 1; i < e; i++) {
+      const c = load<u8>(text2 + at + i); if (c == 32) { flush(); continue; }
+      if (wlen == W - 4) flush();
+      store<u8>(word + wlen, c); store<u16>(wmark + wlen * 2, load<u16>(mark2 + (at + i) * 2)); wlen++;
+    }
+    flush();
+  }
+  fRow = -1; scroll = max(0, min(top, lastTop())); if (sel && !seen(sel)) sel = 0;
+}
+export function size(w: i32, h: i32): void {      // the window changed: full screen on or off, or split
+  const old = W; W = min(w, WIDE); H = h; VIEW = H - TOP - 1;
+  if (mode == PAGE && W != old && waiting != 2) refit(); else if (mode == PAGE) scroll = max(0, min(scroll, lastTop()));
+  if (!waiting && mode != SHELL) draw();
+}
 function note(s: string): void { for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c == 10) line(false); else letter(c); } line(false); }
 
 // ---- the outside world talks to us here ----
@@ -587,9 +617,12 @@ export function feed(c: i32): void {              // one letter of what we asked
   else if (waiting == 6) {
     if (got == 0 && c >= 48 && c < 52) color = c - 48; else if (got == 1) startShell = c == 49 ? 1 : 0;
     else if (got > 1 && got < 2 + TICKS) store<u8>(tick + got - 2, c == 49 ? 1 : 0);
+    else if (got == 2 + TICKS) startFull = c == 49 ? 1 : 0; else if (got == 3 + TICKS) song = c == 48 ? 0 : 1;
     got++;
-  } else if (waiting == 9) loadBook(c); else if (waiting != 7 && waiting != 10) put(c);
+  } else if (waiting == 9) loadBook(c); else if (waiting != 7 && waiting != 10 && waiting < 15) put(c);
 }
+let first = false;
+function playFirst(): void { if (!song) return; waiting = 16; first = true; store<u8>(saved, 115); ask(16, saved, 1); }   // "s": only once per window
 let inName = false;
 function loadBook(c: i32): void {                 // one saved bookmark per line: address, space, title
   if (nbooks == BMAX) return;
@@ -603,7 +636,13 @@ export function done(problem: i32): void {        // everything has arrived, or 
   const was = waiting; waiting = 0;
   if (was == 6) { style(16 + color); store<u8>(tick, 1); waiting = 9; ask(9, buf, 0); return; }
   if (quiet && was == 9) { quiet = false; if (mode != SHELL && mode != PAGE) draw(); return; }
-  if (was == 9) { if (startShell) openShell(); else draw(); return; }
+  if (was == 9) {                                 // settings and bookmarks are in: show the first screen
+    if (startShell) openShell(); else draw();
+    if (!started) { started = true; if (startFull) { waiting = 15; first = true; store<u8>(saved, 115); ask(15, saved, 1); } else playFirst(); } return;
+  }
+  if (first) {                                    // and after it: full screen, then the song, without a word
+    first = false; if (was == 15) { if (mode != SHELL) draw(); playFirst(); } return;
+  }
   if (was == 7) { msg = problem ? 2 : 1; if (mode != SHELL) { draw(); return; } }
   if (was == 10) {                                // the web server started: this side becomes its terminal
     if (mode != SHELL) openShell();
@@ -613,6 +652,9 @@ export function done(problem: i32): void {        // everything has arrived, or 
   if (was == 11) { if (problem) { pageReset(); hereLen = 0; claude = false; mode = PAGE; titleLen = copy(title, "Split screen"); note("Split screen only works in the KolibriOS version."); draw(); return; } did(10); if (mode != SHELL) { draw(); return; } }
   if (was == 14) { chatting = false; openChat(); return; }
   if (was == 12 && problem) print(problem == 6 ? "cancelled\n" : "the web server isn't on. type serve first\n");
+  if (was == 15) { if (problem) { if (mode == SHELL) print("full screen only works in the KolibriOS version\n"); } }
+  if (was == 16) print(problem == 7 ? "music only works in the KolibriOS version\n" : problem == 2 ? "can't reach the Xubuntu helper\n" : problem ? "no song yet. the README says how to add one\n" : "playing. type music stop to stop it\n");
+  if (was == 17) print(problem ? "nothing is playing\n" : "stopped\n");
   if (was == 13) print(problem ? "it wasn't on\n" : "web server is off\n");
   if (was == 2 || was == 4) {
     flush(); if (was == 2 && (problem || same(title, titleLen, "Something went wrong"))) oops = true;
@@ -628,7 +670,7 @@ export function done(problem: i32): void {        // everything has arrived, or 
         problem == 4 ? "That site needs https, and the Xubuntu helper isn't answering.\nOpen maddis-os from its Xubuntu icon." :
         problem == 6 ? "Cancelled." : "This only works in the KolibriOS version for now.");
     } else {
-      while (rows > 1 && !col) { rows--; let e = true; for (let i = 0; i < W; i++) if (load<u8>(text + (rows - 1) * W + i) != 32) e = false; if (!e) break; }
+      while (rows > 1 && !col) { rows--; let e = true; for (let i = 0; i < W; i++) if (load<u8>(text + (rows - 1) * WIDE + i) != 32) e = false; if (!e) break; }
       if (rows == 1 && !links && !col) note("This page has no text I can read. It's probably an app that needs a big browser.");
       if (starts(here, hereLen, "https://news.ycombinator.com")) { if (links) did(1); }
       else if (links && (starts(here, hereLen, "https://claude.com") || starts(here, hereLen, "https://www.claude.com"))) did(2);
@@ -645,7 +687,7 @@ export function done(problem: i32): void {        // everything has arrived, or 
 }
 let quiet = false;
 export function refresh(): void {                 // the other side changed the settings or bookmarks
-  if (waiting) return; quiet = true; got = 0; nbooks = 0; memory.fill(books, 0, 8); waiting = 6; ask(6, buf, 0);
+  if (waiting) return; quiet = started = true; got = 0; nbooks = 0; memory.fill(books, 0, 8); waiting = 6; ask(6, buf, 0);
 }
 export function local(): void { claude = false; openText("http://localhost:8080/"); }
 export function visit(n: i32, a: i32, b: i32, c: i32, d: i32, more: i32): void {   // someone opened our web page
@@ -667,7 +709,8 @@ function enter(): void {
   } else if (mode == SETTINGS) {
     if (pick == 0) { color = (color + 1) % 4; style(16 + color); store<u8>(tick + 4, 1); save(); }
     else if (pick == 1) { startShell ^= 1; save(); }
-    else if (pick == 2) { memory.fill(tick, 0, 16); store<u8>(tick, 1); save(); }
+    else if (pick == 2) { startFull ^= 1; save(); } else if (pick == 3) { song ^= 1; save(); }
+    else if (pick == 4) { memory.fill(tick, 0, 16); store<u8>(tick, 1); save(); }
     else { go(MENU); return; }
     draw();
   } else if (mode == LIST) { store<u8>(tick + pick, load<u8>(tick + pick) ^ 1); save(); draw(); }
@@ -678,7 +721,7 @@ function enter(): void {
     if (focus > 1) { msg = 5; draw(); return; }
     if (sel) { const a = load<i32>(urlAt + sel * 4); openUrl(urls + a, load<i32>(urlAt + sel * 4 + 4) - a, true); } else if (!hereLen && claude) openChat(); }
 }
-function count(): i32 { return mode == MENU ? MENUS : mode == SETTINGS ? 4 : mode == LIST ? TICKS : mode == BOOK ? nbooks + nvisits : 0; }
+function count(): i32 { return mode == MENU ? MENUS : mode == SETTINGS ? 6 : mode == LIST ? TICKS : mode == BOOK ? nbooks + nvisits : 0; }
 export function key(c: i32): void {
   if (waiting) return;
   if (mode == SHELL) { shellKey(c); return; }
@@ -710,7 +753,7 @@ export function click(x: i32, y: i32): void {
     if (y == 2 && actLen) { focus = 1; draw(); return; }
     if (y == 3) { let at = 12; for (let i = 0; i < 3; i++) if (load<i32>(acct + i * 4)) { const n = i == 0 ? 7 : i == 1 ? 8 : 14; if (x >= at && x < at + n) { focus = i + 2; enter(); return; } at += n + 2; } return; }
     const r = scroll + y - TOP; if (y < TOP || r >= rows) return;
-    const m = load<u16>(mark + (r * W + x) * 2); if (m && m != HEAD) { sel = m; focus = typing = 0; enter(); } return;
+    const m = load<u16>(mark + (r * WIDE + x) * 2); if (m && m != HEAD) { sel = m; focus = typing = 0; enter(); } return;
   }
   if (mode == APP) return;
   let i = y - (mode == MENU ? 9 : mode == BOOK ? 3 : 2); if (mode == BOOK && i >= nbooks) { if (i == nbooks) return; i--; } if (i >= 0 && i < count()) { pick = i; enter(); }
@@ -727,11 +770,13 @@ function shellKey(c: i32): void {
 }
 function run(): void {
   if (len == 0) return;
-  if (is("help")) print("menu  settings  checklist  bookmarks  hn\nget wikipedia.org  open a web page\nsearch cheap usb   search the web\nask what is x86    chat with Claude\nserve  speed  stop the web server, its speed, turn it off\nsplit              two sides (F2). F3 is the other side\nls  add 2 3  about  hello  meow  clear  update\nEsc is the menu. Ctrl+C cancels or copies, Ctrl+V pastes.\n");
+  if (is("help")) print("menu  settings  checklist  bookmarks  hn\nget wikipedia.org  open a web page\nsearch cheap usb   search the web\nask what is x86    chat with Claude\nserve  speed  stop the web server, its speed, turn it off\nsplit              two sides (F2). F3 is the other side\nfull               full screen (F11)\nmusic  music stop  the startup song\nls  add 2 3  about  hello  meow  clear  update\nEsc is the menu. Ctrl+C cancels or copies, Ctrl+V pastes.\n");
   else if (is("menu")) go(MENU); else if (is("settings")) go(SETTINGS); else if (is("checklist")) go(LIST);
   else if (is("hn")) openText("https://news.ycombinator.com/"); else if (is("google")) openApp(0); else if (is("chatgpt")) openApp(1); else if (is("claude")) openApp(2);
   else if (is("bookmarks")) go(BOOK); else if (is("serve")) { waiting = 10; ask(10, buf, 0); }
   else if (is("speed")) { print("asking for 3000 pages...\n"); waiting = 12; ask(12, buf, 0); } else if (is("stop")) { waiting = 13; ask(13, buf, 0); }
+  else if (is("full")) { waiting = 15; ask(15, buf, 0); }
+  else if (is("music")) { waiting = same(buf, len, "music stop") ? 17 : 16; ask(waiting, buf, 0); }
   else if (is("split")) { waiting = 11; ask(11, buf, 0); }
   else if (is("get") || is("search")) { const n = is("get") ? 4 : 7; if (len > n) browse(buf + n, len - n); else print("try: get wikipedia.org\n"); }
   else if (is("ask")) { if (len > 4) { mode = PAGE; claude = chatting; askClaude(buf + 4, len - 4); } else openChat(); }
@@ -750,6 +795,6 @@ function banner(): void {
   print("| |\\/| |/ _` |/ _` |/ _` | / __|_____ / _ \\/ __|\n");
   print("| |  | | (_| | (_| | (_| | \\__ \\_____| (_) \\__ \\\n");
   print("|_|  |_|\\__,_|\\__,_|\\__,_|_|___/      \\___/|___/\n");
-  print("\nv5.1: a tiny web-ready shell in AssemblyScript,\nrunning on KolibriOS x86 assembly.\n");
+  print("\nv5.2: a tiny web-ready shell in AssemblyScript,\nrunning on KolibriOS x86 assembly.\n");
 }
 export function start(): void { waiting = 6; ask(6, buf, 0); }

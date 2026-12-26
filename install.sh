@@ -4,8 +4,11 @@ USB="${1:-/run/media/$USER/KOLIBRI}"; DIR="$(cd "$(dirname "$0")" && pwd)"; RAW=
 stop(){ echo "STOP: $1"; exit 1; }
 [ -f "$RAW" ] || stop "can't find KolibriOS at $USB. Plug in the stick and open it first."
 need=""; command -v mcopy >/dev/null || need="$need mtools"; command -v xclip >/dev/null || need="$need xclip"; command -v qemu-system-i386 >/dev/null || need="$need qemu-system-x86"
+for p in mpv ffplay mpg123 cvlc gst-play-1.0 none; do command -v $p >/dev/null && break; done; [ $p != none ] || need="$need mpg123"   # plays the startup song
 [ -z "$need" ] || sudo apt install -y $need || stop "couldn't install$need"
 mkdir -p "$USB/apps" && cp "$DIR/bin/maddis" "$DIR/bin/hello" "$USB/apps/" && cp "$DIR/xubuntu/start.sh" "$DIR/xubuntu/serve.py" "$USB/" || stop "couldn't copy to the stick"
+# The startup song: SONG="/path/to/song.mp3" bash install.sh. It only goes on your stick, never on GitHub.
+if [ -n "$SONG" ]; then [ -f "$SONG" ] && cp "$SONG" "$USB/song.mp3" && echo "Startup song: $(basename "$SONG")" || echo "Couldn't find that song, so I left it out."; fi
 # KolibriOS keeps its settings in a small file inside kolibri.raw. Add maddis-os to startup and the desktop, once.
 export MTOOLS_SKIP_CHECK=1
 T=$(mktemp -d); P="$RAW@@1M"
@@ -37,5 +40,5 @@ for F in "$D/maddis-os.desktop" "$HOME/.local/share/applications/maddis-os.deskt
   printf '[Desktop Entry]\nType=Application\nName=maddis-os\nComment=Open maddis-os in a window\nExec=bash "%s/xubuntu/open.sh"\nIcon=utilities-terminal\nTerminal=false\nCategories=System;\n' "$DIR" > "$F"; chmod +x "$F"
 done
 gio set -t string "$D/maddis-os.desktop" metadata::xfce-exe-checksum "$(sha256sum "$D/maddis-os.desktop" | cut -d' ' -f1)" 2>/dev/null
-sync; cmp -s "$DIR/bin/maddis" "$USB/apps/maddis" && echo "READY: maddis-os v5.1"
+sync; cmp -s "$DIR/bin/maddis" "$USB/apps/maddis" && echo "READY: maddis-os v5.2"
 command -v claude >/dev/null || [ -x "$HOME/.local/bin/claude" ] || echo "Note: the Claude chat needs Claude Code. Everything else works without it."

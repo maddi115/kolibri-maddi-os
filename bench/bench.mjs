@@ -1,0 +1,5 @@
+// Runs the JavaScript and the wasm version, 41 times each, and prints the middle time in milliseconds.
+import fs from 'fs';const N=1<<20,m=new Uint8Array(4<<20),T="<p>hello <b>tiny</b> world</p> ";
+const js={fill(n){for(let i=0;i<n;i++)m[i]=T.charCodeAt(i%31)},strip(n){let o=0,tag=0,h=0;for(let i=0;i<n;i++){const c=m[i];if(c==60)tag=1;else if(c==62)tag=0;else if(!tag){m[n+o]=c;o++;h=(Math.imul(h,31)+c)|0}}return h^o},sieve(n){m.fill(1,0,n);let k=0;for(let i=2;i<n;i++)if(m[i]){k++;for(let j=i+i;j<n;j+=i)m[j]=0}return k}};
+const w=(await WebAssembly.instantiate(fs.readFileSync('out/bench.wasm'),{env:{abort(){}}})).instance.exports;
+for(const[n,x]of[['js',js],['wasm',w]]){const d=[[],[]];let a,b;for(let i=0;i<41;i++){x.fill(N);let t=performance.now();a=x.strip(N);d[0].push(performance.now()-t);t=performance.now();b=x.sieve(N);d[1].push(performance.now()-t)}d.forEach(q=>q.sort((p,q)=>p-q));console.log({js:'browser style   JavaScript          ',wasm:'browser style   AssemblyScript wasm '}[n],d[0][20].toFixed(2),d[1][20].toFixed(2),'  check',a,b)}
