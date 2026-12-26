@@ -1,6 +1,9 @@
+bench/out/
 build/
+.env
+*.img
+*.key
+keys.txt
+*.mp3
 __pycache__/
 *.raw
-*.img
-*.mp3
-bench/out/

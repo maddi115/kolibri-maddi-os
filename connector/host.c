@@ -6,7 +6,7 @@ static int W=61,H=26,left0=8,top0=10,full;                          // letters a
 typedef unsigned uint;
 
 // Two sides of a split screen are two whole copies of the app, each with its own memory and letters.
-struct w2c_env{char scr_[TALL][WIDE+1];u8 at_[TALL][WIDE];int cx_,cy_,ink_,cursor_,theme_,from_,to_,drag_,want_;char url_[4100];w2c_app app_;int on;u8 mem_[1048576] __attribute__((aligned(16)));};
+struct w2c_env{char scr_[TALL][WIDE+1];u8 at_[TALL][WIDE];int cx_,cy_,ink_,cursor_,theme_,from_,to_,drag_,want_;char url_[4100];w2c_app app_;int on;u32 seen_[TALL];u8 mem_[1048576] __attribute__((aligned(16)));};
 static struct w2c_env side[2],*cur=side; static int split;
 #define scr cur->scr_
 #define at cur->at_
@@ -41,7 +41,7 @@ uint64_t wasm_rt_grow_memory(wasm_rt_memory_t*m,uint64_t d){return d?(uint64_t)-
 void w2c_env_clear(struct w2c_env*e){(void)e;for(int y=0;y<TALL;y++)memset(scr[y],' ',WIDE);memset(at,0,sizeof at);cx=cy=0;}
 static void nl(void){cx=0;if(++cy==H){memmove(scr[0],scr[1],(H-1)*(WIDE+1));memset(scr[H-1],' ',WIDE);memmove(at[0],at[1],(H-1)*WIDE);memset(at[H-1],0,WIDE);cy=H-1;}}
 void w2c_env_put(struct w2c_env*e,u32 c){(void)e;if(c==10)nl();else if(c==8){if(!cx&&cy){cy--;cx=W;}if(cx){scr[cy][--cx]=' ';at[cy][cx]=0;}}else{if(cx>=W)nl();at[cy][cx]=ink;scr[cy][cx++]=c;}}
-void w2c_env_style(struct w2c_env*e,u32 n){(void)e;if(n<4)ink=n;else if(n>=16&&n<20)theme=n-16;else if(n==32)cursor=0;else if(n==33)cursor=1;}
+void w2c_env_style(struct w2c_env*e,u32 n){(void)e;if(n<8)ink=n;else if(n>=16&&n<20)theme=n-16;else if(n==32)cursor=0;else if(n==33)cursor=1;}
 
 
 static int cancelled;
@@ -51,22 +51,38 @@ void w2c_env_ask(struct w2c_env*e,u32 what,u32 p,u32 n){(void)e;want=what;if(n>4
 static int active;                                                  // which side has the keyboard
 static int lit(int c){int a=from<to?from:to,b=from<to?to:from;return from>=0&&a!=b&&c>=a&&c<b;}
 static void work(void); static void draw(void);
-static const int inks[4][3]={{0x00FF9C,0x00A868,0xB8FFE4},{0xFFB000,0xB07800,0xFFE0A0},{0xE8E8E8,0x909090,0x7FD0FF},{0x5FB8FF,0x3A7CB0,0xC8E8FF}}; // normal, dim, bright
+#define PAPER 0x0E1216                                              // the background
+static const int accents[4]={0x2EE6A0,0xFFB454,0xF2F5F8,0x6CB6FF};  // green, amber, white, blue: the one bright color
+static int inkof(int k){return k==1||k==4?accents[theme]:k==2?0x74808C:k==3?0xF2F5F8:k==5?0xB9E3D0:k==6?0x2B343D:k==7?0xFF7B72:0xC5CDD5;}
 static int left(void){return left0+(cur-side)*(W*8+12);}
-static void lines(void){
+static void box(int x,int y,int w,int t,int c){sys(13,(x<<16)+w,(y<<16)+t,c,0,0);}
+static void shape(int x,int y,int c,int n,int col){                 // letters 128 and up are drawn: lines, soft corners, bar, dot, typing mark
+  if(c==128)box(x,y+8,n*8,1,col); else if(c==129)box(x+3,y,1,16,col); else if(c==134)box(x+2,y,3,16,col); else if(c==137)box(x,y+1,2,14,col);
+  else if(c==135){box(x+2,y+5,4,6,col);box(x+1,y+6,6,4,col);}
+  else if(c<134){int r=c&1,b=c>131;                                 // 130 top left, 131 top right, 132 and 133 the bottom ones
+    box(r?x:x+7,y+8,r?1:1,1,col); box(r?x:x+6,y+8,2,1,col); box(r?x+2:x+4,b?y+7:y+9,r?1:2,1,col); if(r)box(x+1,b?y+7:y+9,1,1,col);
+    box(r?x+3:x+3,b?y+6:y+10,1,1,col); box(x+3,b?y:y+11,1,b?6:5,col);}
+}
+static void lines(void){                                            // only rows that changed are drawn again
   int blink=cursor&&cx<W&&(!split||active==cur-side); char k=scr[cy][cx<W?cx:0]; if(blink)scr[cy][cx]='_';
-  for(int y=0;y<H;y++)for(int x=0,s;x<W;x=s){
-    int on=lit(y*W+x),i=at[y][x]; for(s=x+1;s<W&&lit(y*W+s)==on&&at[y][s]==i;s++);
-    int flip=on||i==1,c=inks[theme][i==2?1:i==3?2:0];
-    sys(4,((left()+x*8)<<16)+top0+y*16,0x50000000|(flip?0x101418:c),(int)scr[y]+x,s-x,flip?inks[theme][0]:0x101418);
+  for(int y=0;y<H;y++){
+    u32 sum=2166136261u+theme; for(int x=0;x<W;x++)sum=((sum^(u8)scr[y][x]^(at[y][x]<<8)^(lit(y*W+x)<<16))*16777619u); sum|=1;
+    if(sum==cur->seen_[y])continue; cur->seen_[y]=sum;
+    for(int x=0,s;x<W;x=s){
+      int on=lit(y*W+x),i=at[y][x],g=(u8)scr[y][x]>127?(u8)scr[y][x]:0;
+      for(s=x+1;s<W&&lit(y*W+s)==on&&at[y][s]==i&&((u8)scr[y][s]>127?(u8)scr[y][s]:0)==g&&(!g||g==128);s++);
+      int flip=on||i==1,bg=flip?accents[theme]:i==5?0x1A2128:PAPER,px=left()+x*8,py=top0+y*16;
+      if(g){box(px,py,(s-x)*8,16,bg);shape(px,py,g,s-x,flip?PAPER:inkof(i));}
+      else sys(4,(px<<16)+py,0x50000000|(flip?PAPER:inkof(i)),(int)scr[y]+x,s-x,bg);
+    }
   }
   if(blink)scr[cy][cx]=k;
 }
 static void work(void);
 static void bars(void){                                            // a bright line over the side you're using
   if(!split)return; struct w2c_env*was=cur;
-  for(int i=0;i<2;i++){cur=side+i;sys(13,((left()-4)<<16)+W*8+8,(top0-7<<16)+3,i==active?inks[theme][0]:0x2A333B,0,0);}
-  cur=was; sys(13,((left0+W*8+5)<<16)+2,(top0-7<<16)+H*16+10,0x2A333B,0,0);
+  for(int i=0;i<2;i++){cur=side+i;sys(13,((left()-4)<<16)+W*8+8,(top0-7<<16)+3,i==active?accents[theme]:0x2B343D,0,0);}
+  cur=was; sys(13,((left0+W*8+5)<<16)+2,(top0-7<<16)+H*16+10,0x2B343D,0,0);
 }
 static void use(int i){if(i!=active&&(split||!i)){active=i;struct w2c_env*was=cur;cur=side;lines();if(split){cur=side+1;lines();}cur=was;bars();}}
 static void mouse(void){
@@ -85,10 +101,10 @@ static int screenw(void){return (u32)sys(14,0,0,0,0,0)>>16;}       // both are o
 static int screenh(void){return sys(14,0,0,0,0,0)&0xffff;}
 static int tall(void){return H*16+24+sys(48,4,0,0,0,0);}
 static void draw(void){
-  struct w2c_env*was=cur;
+  struct w2c_env*was=cur; memset(side[0].seen_,0,sizeof side[0].seen_); memset(side[1].seen_,0,sizeof side[1].seen_);
   sys(12,1,0,0,0,0);
-  if(full){sys(0,screenw(),screenh(),0x01101418,0,0);sys(13,screenw()+1,screenh()+1,0x101418,0,0);}   // no frame, just us
-  else sys(0,(120<<16)+wide(),(60<<16)+tall(),0x34101418,0,(int)"maddis-os (AssemblyScript)");
+  if(full){sys(0,screenw(),screenh(),0x010E1216,0,0);sys(13,screenw()+1,screenh()+1,PAPER,0,0);}   // no frame, just us
+  else sys(0,(120<<16)+wide(),(60<<16)+tall(),0x340E1216,0,(int)"maddis-os (AssemblyScript)");
   if(!full)sys(71,1,(int)"maddis-os (AssemblyScript)",0,0,0);        // KolibriOS forgets the title if we started without a frame
   cur=side; lines(); if(split){cur=side+1;lines();} bars(); cur=was; sys(12,2,0,0,0,0);
 }
@@ -145,9 +161,10 @@ static int english(int k){                                        // physical ke
 static void beat(void);
 static int stop(void){                                             // was Ctrl+C pressed while we wait?
   for(int k;((k=sys(2,0,0,0,0,0))&255)==0;)if(english(k>>8)==3)cancelled=1; beat(); return cancelled;}
+static int asking,stepped;                                         // while an AI thinks, the dots keep moving
 static int recv_(int s,void*b,int n,int wait){                    // waits, but not forever
   for(int t=now(),spin=0;;){int r=net(7,s,(int)b,n,0x40);if(r>=0)return r; if(neterr!=6)return -1;   // 6 = nothing yet
-    if(stop()||now()-t>wait)return -1; if(spin<300){spin++;sys(68,1,0,0,0,0);}else sys(5,1,0,0,0,0);}
+    if(stop()||now()-t>wait)return -1; if(asking&&now()-stepped>=12){stepped=now();w2c_app_step(&app);lines();} if(spin<300){spin++;sys(68,1,0,0,0,0);}else sys(5,1,0,0,0,0);}
 }
 static int conn(int type,const u8*ip,int port){
   struct addr a={2,{port>>8,port},{ip[0],ip[1],ip[2],ip[3]},{0}};
@@ -194,7 +211,7 @@ static int get(const char*u,int keep,const char*post){
   for(i=0;i<9;i++)for(const char*p=part[i];*p&&n<1023;)req[n++]=*p++;
   net(6,s,(int)req,n,0); if(post)for(int o=0,r;o<pl;o+=r)if((r=net(6,s,(int)post+o,pl-o,0))<=0)break;
   int body=0,h=0,code=0,size=-1,r,end=0; flen=0;
-  while(!end&&!stop()&&(r=recv_(s,b,sizeof b,keep&2?12000:1000))>0)   // Claude gets 2 minutes
+  while(!end&&!stop()&&(r=recv_(s,b,sizeof b,keep&2?12000:1000))>0)   // an AI gets 2 minutes
     for(i=0;i<r;i++){
     if(body){if(keep&1){if(flen==sizeof file_){end=1;break;}file_[flen++]=b[i];}else w2c_app_feed(&app,b[i]);if(size>=0&&++h==size){end=1;break;}continue;}
     if(h==1024){net(1,s,0,0,0);return 3;}
@@ -224,7 +241,7 @@ struct clip{u32 size,type,enc;char s[4100];}; static struct clip cl;
 static void copy(void){
   int a=from<to?from:to,b=from<to?to:from,n=0;
   for(int c=a;c<b;c++){
-    text[n++]=scr[c/W][c%W];
+    text[n++]=(u8)scr[c/W][c%W]>127?' ':scr[c/W][c%W];
     if(c%W==W-1||c==b-1){int full=text[n-1]!=' ';while(n&&text[n-1]==' ')n--;if(c<b-1&&!(full&&c%W==W-1))text[n++]='\n';}
   }
   text[n]=0; from=to=-1; if(!n)return;
@@ -243,9 +260,10 @@ static void paste(void){
   for(char*p=text;*p;p++)w2c_app_key(&app,*p<32&&*p>0?' ':*p);     // a pasted new line never presses Enter for you
   if(text[0])w2c_app_event(&app,6);
 }
-static int claude(void){                                           // your PC passes the question on
-  int r=get(HOME "/ask",7,url); if(!r){file_[flen<(int)sizeof file_-1?flen:(int)sizeof file_-1]=0;feed((char*)file_);} return r;
+static int chat(void){                                              // your PC passes the message on to the AI
+  asking=1; int r=get(HOME "/ask",7,url); asking=0; if(!r){file_[flen<(int)sizeof file_-1?flen:(int)sizeof file_-1]=0;feed((char*)file_);} return r;
 }
+static int ready(void){int r=get(HOME "/ai",5,0);if(!r){file_[flen]=0;feed((char*)file_);}return r;}   // which AIs have a key
 // ---- the tiny web server (server/hello.c), which keeps its log in memory we both can see ----
 struct log{int count,beat,quit;u8 ip[32][4];}; static volatile struct log*logs; static int logged;
 static void beat(void){if(logs)logs->beat++;}
@@ -328,7 +346,7 @@ static void work(void){                                            // do what th
     if(w==5){save();other();continue;}
     if(w==8){savebooks();other();continue;}
     if(split||cur==side)lines();
-    int r=w==1?list():w==2?page():w==4?claude():w==6?load():w==7?get(HOME "/open",5,url):w==9?books_():w==10?serve():w==11?(splitto(!split),0):w==12?speed():w==13?(logs?(logs->quit=1,logs=0,0):1):w==14?newchat():w==15?fullscreen():w==16?music(1):w==17?music(0):update();
+    int r=w==1?list():w==2?page():w==4?chat():w==6?load():w==7?get(HOME "/open",5,url):w==9?books_():w==10?serve():w==11?(splitto(!split),0):w==12?speed():w==13?(logs?(logs->quit=1,logs=0,0):1):w==14?newchat():w==15?fullscreen():w==16?music(1):w==17?music(0):w==18?ready():update();
     w2c_app_done(&app,r);
     if(w==10&&!r){                                                 // terminal on this side, the page on the other
       struct w2c_env*was=cur; splitto(1); cur=was==side?side+1:side; w2c_app_local(&app); work(); lines(); cur=was; bars();
@@ -345,7 +363,10 @@ void main_(void){
   sys(68,11,0,0,0,0); sys(66,1,1,0,0,0); sys(40,0xC0000027,0,0,0,0);
   from=to=-1; cursor=1; cur->on=1; w2c_env_clear(0); wasm2c_app_instantiate(&app,cur); w2c_app_start(&app); work();
   for(;;){
-    int e=sys(23,logs?15:500,0,0,0,0); visits(); cur=side+active;
+    int busy=0; for(int i=0;i<=split;i++){cur=side+i;busy|=w2c_app_moving(&app);}   // is an answer typing itself out?
+    int e=sys(23,busy?3:logs?15:500,0,0,0,0); visits();
+    if(busy&&now()-stepped>=3){stepped=now();for(int i=0;i<=split;i++){cur=side+i;w2c_app_step(&app);lines();}}
+    cur=side+active;
     if(e==1)draw();
     else if(e==2){int k; while(((k=sys(2,0,0,0,0,0))&255)==0){
       k=english(k>>8); if(!k)continue;

@@ -5,7 +5,8 @@
 # /open   opens a page in your real browser (Firefox), only when you press Ctrl+O
 # /books  remembers your bookmarks on the stick
 # /save   remembers your settings on the stick
-# /ask    sends your question to Claude, using Claude Code on this PC
+# /ask    sends your chat message to MiniMax or Claude, with your key from keys.txt
+# /ai     says which of them has a key
 # /music  plays song.mp3 from the stick, or stops it
 # /clip    shares copy and paste, only when you press Ctrl+C or Ctrl+V in maddis-os
 import atexit, html, http.client, http.server, json, ipaddress, os, re, shutil, signal, socket, subprocess, tempfile, unicodedata
@@ -52,7 +53,7 @@ def page(url):
         url = urllib.parse.quote(url, safe="%/:=&?~#+!$,;'@()*[]")
         check(url)
         if (urllib.parse.urlsplit(url).hostname or '') == 'hn.algolia.com': return news(url)
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) maddis-os/5.2', 'Accept': 'text/html,text/plain', 'Accept-Language': 'en'})
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) maddis-os/6', 'Accept': 'text/html,text/plain', 'Accept-Language': 'en'})
         with WEB.open(req, timeout=20) as r:
             kind, url = r.headers.get_content_type(), r.geturl()
             if not (kind.startswith('text/') or kind in ('application/xhtml+xml', 'application/json')): return say("That's a file, not a page (%s)." % kind)
@@ -65,25 +66,58 @@ def page(url):
     else: data = html.escape(data).replace('\n', '<br>')
     return plain(url) + b'\n' + plain(data)[:600000]
 
-CHAT = []  # this chat with Claude, forgotten when the window closes or you press Ctrl+N
-def ask(question):
-    os.environ['PATH'] += ':' + os.path.expanduser('~/.local/bin') + ':/usr/local/bin'
-    if not shutil.which('claude'):
-        return b"\x01Claude Code isn't installed in Xubuntu yet, so I can't ask.\n"
-    question = question.decode('ascii', 'replace'); past = ''.join(CHAT)[-12000:]
-    prompt = (f'Our chat so far:\n\n{past}\nMy new message:\n{question}' if past else question).encode()
-    try:  # no tools: it can only answer, never touch your files
-        r = subprocess.run(['claude', '-p', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--system-prompt',
-            'You are chatting inside maddis-os, a tiny terminal. Answer only the new message, using the chat so far. '
-            'Use plain ASCII text, no markdown, under 250 words.'],
-            input=prompt, capture_output=True, timeout=110, cwd=tempfile.gettempdir())
-    except subprocess.TimeoutExpired:
-        return b'\x01Claude took too long. Try again.\n'
-    if r.returncode:
-        return b"\x01Claude isn't ready. In a Xubuntu terminal, type claude and sign in.\n"
-    answer = r.stdout.decode('utf-8', 'replace').strip()
-    CHAT.append(f'Me: {question}\nYou: {answer}\n\n')
-    return plain(answer)[:6000] + b'\n'
+CHAT = []  # this chat, forgotten when the window closes or you press Ctrl+N
+RULES = ('You are the chat inside maddis-os, a small text shell running on KolibriOS. Be friendly, clear and short: under 150 words unless asked for more. '
+    'Use plain ASCII letters and short paragraphs. No headings, bold, tables or links in brackets. Put code between lines of ```. '
+    'maddis-os commands, if they ask: menu, get ADDRESS, search WORDS, chat, serve, speed, stop, split (F2), full (F11), music, music stop, settings, update, help. '
+    'You cannot run commands or see the screen, so never claim that you did.')
+AIS = {'m': ('minimax', 'https://api.minimax.io/anthropic/v1/messages', 'MiniMax-M3'),
+       'c': ('claude', 'https://api.anthropic.com/v1/messages', 'claude-haiku-5-5')}
+
+def keys():  # keys.txt on the stick. Lines like minimax=... and, if you want, minimax_model=...
+    try:
+        with open(os.path.join(HERE, 'keys.txt'), encoding='utf-8') as f: pairs = [l.strip().split('=', 1) for l in f if '=' in l]
+        return {k.strip().lower(): v.strip() for k, v in pairs if v.strip()}
+    except OSError: return {}
+
+def claude_code(): return shutil.which('claude', path=os.environ.get('PATH', '') + ':' + os.path.expanduser('~/.local/bin') + ':/usr/local/bin')
+
+def ready():  # which AIs can answer: m, c, both, or -
+    k = keys()
+    return (('m' if 'minimax' in k else '') + ('c' if 'claude' in k or claude_code() else '') or '-').encode()
+
+def problem(text): return b'\x01' + plain(text) + b'\n'
+
+def ask(message):
+    who, text = chr(message[0]) if message else '', message[1:].decode('ascii', 'replace').strip()
+    if who not in AIS or not text: return problem('That message was empty.')
+    name, url, model = AIS[who]; k = keys(); label = 'MiniMax' if who == 'm' else 'Claude'
+    past = CHAT[-24:] + [{'role': 'user', 'content': text}]
+    if name in k:
+        body = json.dumps({'model': k.get(name + '_model', model), 'max_tokens': 4000, 'system': RULES, 'messages': past}).encode()
+        head = {'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'User-Agent': 'maddis-os/6'}
+        head.update({'Authorization': 'Bearer ' + k[name]} if who == 'm' else {'x-api-key': k[name]})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(k.get(name + '_url', url), body, head), timeout=100) as r: data = json.load(r)
+            answer = ''.join(b.get('text', '') for b in data.get('content') or [] if b.get('type') == 'text').strip()
+            if not answer: return problem(f'{label} sent back an empty answer. Try again.')
+        except urllib.error.HTTPError as e:
+            return problem({401: f'{label} says the key is wrong. In Xubuntu run: bash ~/kolibri-maddi-os/xubuntu/key.sh', 403: f'{label} says this key is not allowed to do that.',
+                402: f'{label} says there is no money left on this key.', 429: f'{label} is busy or your limit is used up. Wait a bit, or press Tab to switch.'}.get(e.code, f'{label} had a problem (error {e.code}). Try again, or press Tab to switch.'))
+        except (OSError, http.client.HTTPException): return problem(f"Can't reach {label}. Check your internet.")
+        except (ValueError, AttributeError, TypeError): return problem(f"{label} sent something I can't read. Try again.")
+    elif who == 'c' and claude_code():  # no key, but Claude Code is on this PC and signed in
+        talk = '\n\n'.join(('Me: ' if m['role'] == 'user' else 'You: ') + m['content'] for m in past[:-1])[-12000:]
+        try:  # no tools: it can only answer, never touch your files
+            r = subprocess.run([claude_code(), '-p', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--system-prompt', RULES],
+                input=(f'Our chat so far:\n\n{talk}\n\nMy new message:\n{text}' if talk else text).encode(), capture_output=True, timeout=110, cwd=tempfile.gettempdir())
+        except subprocess.TimeoutExpired: return problem('Claude took too long. Try again.')
+        answer = r.stdout.decode('utf-8', 'replace').strip()
+        if r.returncode or not answer: return problem("Claude isn't ready. In a Xubuntu terminal, type claude and sign in.")
+    else: return problem(f'{label} needs a key first. In Xubuntu run: bash ~/kolibri-maddi-os/xubuntu/key.sh')
+    CHAT.extend([past[-1], {'role': 'assistant', 'content': answer}])
+    tidy = re.sub(r'(?m)^#{1,6} +', '', re.sub(r'\*\*(.+?)\*\*', r'\1', answer))
+    return plain(tidy)[:12000].replace(b'\t', b'  ') + b'\n'
 
 def news(url):  # Hacker News search is an app, but it has a plain data feed. Make a simple page from it
     words = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get('q', [''])[0]
@@ -129,6 +163,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(os.path.join(HERE, 'apps', 'maddis'), 'rb') as f: body = f.read()
         elif self.ours() and self.path == '/clip':
             body = paste()
+        elif self.ours() and self.path == '/ai':
+            body = ready()
         self.reply(body)
     def do_POST(self):
         size = int(self.headers.get('Content-Length') or 0)

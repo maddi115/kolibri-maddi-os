@@ -40,5 +40,5 @@ for F in "$D/maddis-os.desktop" "$HOME/.local/share/applications/maddis-os.deskt
   printf '[Desktop Entry]\nType=Application\nName=maddis-os\nComment=Open maddis-os in a window\nExec=bash "%s/xubuntu/open.sh"\nIcon=utilities-terminal\nTerminal=false\nCategories=System;\n' "$DIR" > "$F"; chmod +x "$F"
 done
 gio set -t string "$D/maddis-os.desktop" metadata::xfce-exe-checksum "$(sha256sum "$D/maddis-os.desktop" | cut -d' ' -f1)" 2>/dev/null
-sync; cmp -s "$DIR/bin/maddis" "$USB/apps/maddis" && echo "READY: maddis-os v5.2"
-command -v claude >/dev/null || [ -x "$HOME/.local/bin/claude" ] || echo "Note: the Claude chat needs Claude Code. Everything else works without it."
+sync; cmp -s "$DIR/bin/maddis" "$USB/apps/maddis" && echo "READY: maddis-os v6"
+[ -f "$USB/keys.txt" ] || echo "For the chat: bash $DIR/xubuntu/key.sh   (once, to add your key)"

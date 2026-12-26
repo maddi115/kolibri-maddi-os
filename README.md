@@ -2,10 +2,11 @@
 
 A tiny web-ready shell in AssemblyScript, running on [KolibriOS](https://kolibrios.org) x86 assembly.
 
-![maddis-os running in KolibriOS](docs/maddis-os.png)
+![the chat in maddis-os](docs/chat.png)
 
 - **Web reader** that finds a page's search box and account links for you
-- **Split screen** and **full screen**: each side can be a terminal, a web page or a chat
+- **Chat**: type `chat` and talk to an AI, right in the window (MiniMax or Claude, with your own key)
+- **Split screen** and **full screen**
 - **Tiny web server**: KolibriOS sends a web page from a 1.8 KB program, and you see each visitor
 - **Startup song**, if you add one
 - **The same app in a browser**: open `web/index.html`
@@ -19,6 +20,12 @@ You need Xubuntu and KolibriOS on a USB stick named `KOLIBRI`.
 ```bash
 bash install.sh
 bash xubuntu/open.sh
+```
+
+Add a key for the chat, once. It stays on your stick:
+
+```bash
+bash xubuntu/key.sh
 ```
 
 With your own startup song (it only goes on your stick):
@@ -41,7 +48,8 @@ SONG="/path/to/your song.mp3" bash install.sh
 | Any letters | jump to a link |
 | Ctrl+D | bookmark, or remove it |
 | Ctrl+O | open the page in Firefox (nothing opens there by itself) |
-| Ctrl+N | start a new chat |
+| Tab | in the chat: switch between MiniMax and Claude |
+| Ctrl+N | in the chat: start a new one |
 | Ctrl+C / Ctrl+V | copy or cancel, paste (shared with Xubuntu) |
 | Esc | menu |
 

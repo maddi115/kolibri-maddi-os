@@ -84,6 +84,7 @@ When the answer to `ask` arrives, the connector calls `feed` once per letter, th
 | `web/template.html` | The browser connector | change the browser version |
 | `web/index.html` | The finished browser version, one file | never by hand, the build makes it |
 | `xubuntu/serve.py` | The helper: https, clipboard, song, chat, saving | add something your PC should do |
+| `xubuntu/key.sh` | Saves your chat key on the stick | add another AI (with `serve.py`) |
 | `xubuntu/start.sh`, `open.sh` | Open the window and start the helper | change the window or its memory |
 | `bench/` | The speed test in the README | test another job |
 | `install.sh` | Puts everything on the stick | change what gets installed |
@@ -132,11 +133,17 @@ There are two whole copies of the app, each with its own memory. That's why one 
 3. It calls `size()` in the app, which cuts the page's lines again to fit and keeps your place.
 
 **...send a chat message**
-1. The app sends it to the helper.
-2. The helper adds the chat so far and asks the Claude Code program on your PC. It gives it no tools, so it can only answer. It can't touch your files.
-3. The answer comes back as text. The chat is forgotten when the window closes.
+1. The app shows your message and three moving dots, and sends the message to the helper.
+2. The helper adds the chat so far and your key, and asks MiniMax or Claude over https.
+3. The answer comes back as text, and types itself out. Press any key to see it all at once.
+4. The chat is forgotten when the window closes, or when you press Ctrl+N.
 
-This needs Claude Code installed and signed in on Xubuntu. Everything else works without it.
+- Your keys are in `keys.txt` on the stick, saved by `xubuntu/key.sh`. It's plain text, so anyone with your stick could read it.
+- The AI can only talk. It can't run commands, open files or see your screen.
+- It uses `MiniMax-M3` or `claude-haiku-5-5`. To use another one, add a line like `minimax_model=MiniMax-M4` to `keys.txt`.
+- If there's no Claude key but Claude Code is installed and signed in on Xubuntu, the helper uses that.
+
+**How the chat is drawn:** the whole screen is put together on a sheet in memory first, then sent. Letters numbered 128 and up aren't letters. `host.c` draws them as thin lines, soft corners, dots and bars (see `shape()`). Only rows that changed are drawn again, so it doesn't flicker.
 
 **...start it with a song**
 1. The app loads your settings.
@@ -234,7 +241,7 @@ If maddis-os is open, type `update` in it to get the new one without closing the
 4. Build and install, type `update`, then type `hi`.
 
 **Add something only the system can do** (this is how `music` works)
-1. Pick a new number for `ask`. 1 to 17 are taken. The list is at the top of `app.ts`.
+1. Pick a new number for `ask`. 1 to 18 are taken. The list is at the top of `app.ts`.
 2. In `app.ts`, set `waiting` to it and call `ask`. Handle the answer in `done()`.
 3. In `host.c`, add it to `work()`.
 4. In `web/template.html`, do it there too, or let it say no.
@@ -253,16 +260,13 @@ The `speed` command inside maddis-os showed about 20,000 a second. That's Kolibr
 **Seen on a real PC**
 - KolibriOS and maddis-os run in the QEMU window from the USB stick
 - Firefox on that PC opened the page KolibriOS sent
+- v5.2: web pages, split screen, full screen, `localhost` inside, and the song
 
 **Tested only in a small KolibriOS built from source, with stand-in web pages and a stand-in chat**
-- Split screen, full screen, re-fitting pages
-- `localhost` inside, live visitors, `speed`
 - Search boxes, sign-in links, bookmarks, history
-- The song starting and stopping, with a stand-in player
+- The chat: long messages, code, errors, switching AIs, stopping
 
 **Not proven yet**
-- Real websites and real search results
-- Real chat answers
+- Real answers from MiniMax and Claude
 - Opening the page from a phone
-- The song on a real PC's speakers
 - Starting the PC straight into KolibriOS, without Xubuntu

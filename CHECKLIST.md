@@ -1,6 +1,19 @@
 # Checklist
 
-## v5.2 (this version)
+## v6 (this version)
+
+**Chat**
+- [x] `chat`, `ask ...` and the menu open it, in the same window
+- [x] MiniMax first, Tab switches to Claude
+- [x] Remembers until you close maddis-os
+- [x] Keys stay on the stick
+- [ ] Real answers on the real PC
+
+**New look**
+- [x] Top bar, thin lines, soft corners, calmer colors
+- [x] Moving dots, answers type themselves out, code in its own box
+
+## v5.2
 
 **Full screen**
 - [x] F11 turns it on and off, and pages re-fit
@@ -11,7 +24,7 @@
 - [x] Plays once at start, stops when the window closes
 - [x] On or off in Settings, plus `music` and `music stop`
 - [x] Never goes on GitHub
-- [ ] Hear it on the real PC
+- [x] Hear it on the real PC
 
 **Docs**
 - [x] Short README, with the speed test
