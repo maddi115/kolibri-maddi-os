@@ -1,0 +1,34 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>maddis-os</title>
+<style>body{margin:0;background:#101418}pre{margin:0;padding:12px;font:min(16px,2.45vw)/1.3 monospace;color:var(--n);cursor:default}.a{background:var(--n);color:#101418}.b{color:var(--d)}.c{color:var(--b)}input{position:fixed;opacity:0;top:0;left:0;font-size:16px}</style>
+<pre id=s></pre><input id=i autofocus autocapitalize=off autocomplete=off>
+<script>
+// The browser connector: the same app.wasm, with the outside functions done by the page.
+const W=61,H=26,s=document.getElementById("s"),i=document.getElementById("i");
+let g,cx,cy,ink=0,cur=1,a,stop,jobs=[];
+const row=()=>Array.from({length:W},()=>[" ",0]),nl=()=>{cx=0;if(++cy==H){g.shift();g.push(row());cy=H-1}};
+const themes=["#00ff9c #00a868 #b8ffe4","#ffb000 #b07800 #ffe0a0","#e8e8e8 #909090 #7fd0ff","#5fb8ff #3a7cb0 #c8e8ff"];
+const env={
+put(c){if(c==10)nl();else if(c==8){if(!cx&&cy){cy--;cx=W}if(cx)g[cy][--cx]=[" ",0]}else{if(cx==W)nl();g[cy][cx++]=[String.fromCharCode(c),ink]}},
+clear(){g=Array.from({length:H},row);cx=cy=0},
+style(n){if(n<4)ink=n;else if(n==32)cur=0;else if(n==33)cur=1;else themes[n-16].split(" ").forEach((c,k)=>s.style.setProperty(["--n","--d","--b"][k],c))},
+ask(what,at,n){jobs.push([what,new TextDecoder().decode(new Uint8Array(a.memory.buffer,at,n))])}};
+function show(){const e={"&":"&amp;","<":"&lt;",">":"&gt;"};s.innerHTML=g.map((r,y)=>{let o="",k=-1;r.forEach(([c,m],x)=>{if(cur&&y==cy&&x==cx)c="_";if(m!=k){if(k>0)o+="</span>";if(m)o+="<span class="+" abc"[m]+">";k=m}o+=e[c]||c});return o+(k>0?"</span>":"")}).join("\n")}
+function end(t,bad){for(const c of t)a.feed(c.charCodeAt(0));a.done(bad);work()}
+function work(){show();const j=jobs.shift();if(!j)return;const[w,u]=j;
+if(w==5){try{localStorage.maddis=u}catch{}return work()}
+if(w==6){let v="";try{v=localStorage.maddis||""}catch{}return end(v,0)}
+if(w==8){try{localStorage.maddisbooks=u}catch{}return work()}
+if(w==9){let v="";try{v=localStorage.maddisbooks||""}catch{}return end(v.trim()&&v,0)}
+if(w==7)return end("",open(u,"_blank")?0:0);if(w>9)return end("",w==14?0:1); // no web server or split screen in a browser
+
+if(w==3)return location.reload();if(w==1)return end("maddis (this web page)\n",0);if(w==4)return end("",7);
+stop=new AbortController;const l=/^https?:/.test(u)?u:"https://"+u;
+fetch(l,{signal:stop.signal}).then(r=>r.ok?r.text().then(x=>end(r.url+"\n"+x,0)):end("",3)).catch(e=>end("",e.name=="AbortError"?6:7))}
+const press=k=>{a.key(k);work()},keys={Enter:13,Backspace:8,Tab:9,Escape:27,ArrowUp:256,ArrowDown:257,ArrowLeft:258,ArrowRight:259,PageUp:260,PageDown:261,Home:262,End:263,Delete:127};
+WebAssembly.instantiate(Uint8Array.from(atob("APP_WASM"),c=>c.charCodeAt(0)),{env}).then(({instance})=>{a=instance.exports;env.clear();a.start();work();
+document.onkeydown=e=>{const none=getSelection().isCollapsed;if(e.ctrlKey){if(e.key=="c"&&none){if(stop)stop.abort();stop=0;press(3);e.preventDefault()}const k={l:12,f:6,d:4,o:15}[e.key];if(k){press(k);e.preventDefault()}return}if(keys[e.key]){press(keys[e.key]);e.preventDefault()}else i.focus()};
+i.oninput=()=>{for(const c of i.value)a.key(c.charCodeAt(0));i.value="";work()};
+document.onwheel=e=>{a.wheel(Math.sign(e.deltaY));work()};
+s.onclick=e=>{if(!getSelection().isCollapsed)return;const r=s.getBoundingClientRect(),w=(r.height-24)/H,t=document.createElement("span");t.textContent="0".repeat(W);t.style.font=getComputedStyle(s).font;document.body.append(t);const cw=t.getBoundingClientRect().width/W;t.remove();
+const x=Math.floor((e.clientX-r.left-12)/cw),y=Math.floor((e.clientY-r.top-12)/w);if(x>=0&&x<W&&y>=0&&y<H){a.click(x,y);work()}i.focus()};i.focus()});
+</script>

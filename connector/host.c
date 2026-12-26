@@ -1,0 +1,335 @@
+// The connector: gives the AssemblyScript app a window, letters and a keyboard on KolibriOS.
+#include "app.h"
+#define W 61
+#define H 26
+typedef unsigned uint;
+
+// Two sides of a split screen are two whole copies of the app, each with its own memory and letters.
+struct w2c_env{char scr_[H][W+1];u8 at_[H][W];int cx_,cy_,ink_,cursor_,theme_,from_,to_,drag_,want_;char url_[4100];w2c_app app_;int on;u8 mem_[524288] __attribute__((aligned(16)));};
+static struct w2c_env side[2],*cur=side; static int split;
+#define scr cur->scr_
+#define at cur->at_
+#define cx cur->cx_
+#define cy cur->cy_
+#define ink cur->ink_
+#define cursor cur->cursor_
+#define theme cur->theme_
+#define from cur->from_
+#define to cur->to_
+#define dragging cur->drag_
+#define want cur->want_
+#define url cur->url_
+#define app cur->app_
+#define mem cur->mem_
+#define HIDE __attribute__((unused))
+static wasm_rt_memory_t *grown;
+
+static inline int sys(int a,int b,int c,int d,int S,int D){int r;__asm__ volatile("int $0x40":"=a"(r):"a"(a),"b"(b),"c"(c),"d"(d),"S"(S),"D"(D):"memory");return r;}
+void *memset(void*d,int c,size_t n){u8*p=d;while(n--)*p++=c;return d;}
+void *memcpy(void*d,const void*s,size_t n){u8*p=d;const u8*q=s;while(n--)*p++=*q++;return d;}
+void *memmove(void*d,const void*s,size_t n){u8*p=d;const u8*q=s;if(p<q)while(n--)*p++=*q++;else while(n--)p[n]=q[n];return d;}
+int memcmp(const void*a,const void*b,size_t n){const u8*p=a,*q=b;for(;n--;p++,q++)if(*p!=*q)return *p-*q;return 0;}
+void quit(void){for(;;)sys(-1,0,0,0,0,0);}
+void abort(void){quit();for(;;);}
+void wasm_rt_trap(wasm_rt_trap_t t){(void)t;abort();}
+bool wasm_rt_is_initialized(void){return 1;}
+void wasm_rt_allocate_memory(wasm_rt_memory_t*m,uint64_t p,uint64_t max,bool is64){(void)is64;if(p>8)abort();m->data=mem;m->pages=p;m->max_pages=max;m->size=p*65536;grown=m;}
+void wasm_rt_free_memory(wasm_rt_memory_t*m){(void)m;}
+uint64_t wasm_rt_grow_memory(wasm_rt_memory_t*m,uint64_t d){return d?(uint64_t)-1:m->pages;}
+
+void w2c_env_clear(struct w2c_env*e){(void)e;for(int y=0;y<H;y++)memset(scr[y],' ',W);memset(at,0,H*W);cx=cy=0;}
+static void nl(void){cx=0;if(++cy==H){memmove(scr[0],scr[1],(H-1)*(W+1));memset(scr[H-1],' ',W);memmove(at[0],at[1],(H-1)*W);memset(at[H-1],0,W);cy=H-1;}}
+void w2c_env_put(struct w2c_env*e,u32 c){(void)e;if(c==10)nl();else if(c==8){if(!cx&&cy){cy--;cx=W;}if(cx){scr[cy][--cx]=' ';at[cy][cx]=0;}}else{if(cx==W)nl();at[cy][cx]=ink;scr[cy][cx++]=c;}}
+void w2c_env_style(struct w2c_env*e,u32 n){(void)e;if(n<4)ink=n;else if(n>=16&&n<20)theme=n-16;else if(n==32)cursor=0;else if(n==33)cursor=1;}
+
+
+static int cancelled;
+void w2c_env_ask(struct w2c_env*e,u32 what,u32 p,u32 n){(void)e;want=what;if(n>4099)n=4099;memcpy(url,mem+p,n);url[n]=0;}
+
+// ---- highlighting with the mouse ----
+static int active;                                                  // which side has the keyboard
+static int lit(int c){int a=from<to?from:to,b=from<to?to:from;return from>=0&&a!=b&&c>=a&&c<b;}
+static void work(void); static void draw(void);
+static const int inks[4][3]={{0x00FF9C,0x00A868,0xB8FFE4},{0xFFB000,0xB07800,0xFFE0A0},{0xE8E8E8,0x909090,0x7FD0FF},{0x5FB8FF,0x3A7CB0,0xC8E8FF}}; // normal, dim, bright
+static int left(void){return 8+(cur-side)*(W*8+12);}
+static void lines(void){
+  int blink=cursor&&cx<W&&(!split||active==cur-side); char k=scr[cy][cx<W?cx:0]; if(blink)scr[cy][cx]='_';
+  for(int y=0;y<H;y++)for(int x=0,s;x<W;x=s){
+    int on=lit(y*W+x),i=at[y][x]; for(s=x+1;s<W&&lit(y*W+s)==on&&at[y][s]==i;s++);
+    int flip=on||i==1,c=inks[theme][i==2?1:i==3?2:0];
+    sys(4,((left()+x*8)<<16)+10+y*16,0x50000000|(flip?0x101418:c),(int)scr[y]+x,s-x,flip?inks[theme][0]:0x101418);
+  }
+  if(blink)scr[cy][cx]=k;
+}
+static void work(void);
+static void bars(void){                                            // a bright line over the side you're using
+  if(!split)return; struct w2c_env*was=cur;
+  for(int i=0;i<2;i++){cur=side+i;sys(13,((left()-4)<<16)+W*8+8,(3<<16)+3,i==active?inks[theme][0]:0x2A333B,0,0);}
+  cur=was; sys(13,((W*8+13)<<16)+2,(3<<16)+H*16+10,0x2A333B,0,0);
+}
+static void use(int i){if(i!=active&&(split||!i)){active=i;struct w2c_env*was=cur;cur=side;lines();if(split){cur=side+1;lines();}cur=was;bars();}}
+static void mouse(void){
+  int p=sys(37,1,0,0,0,0),b=sys(37,2,0,0,0,0)&1,i=split&&(p>>16)>W*8+14; static int held;
+  if(!held){if(b)use(i);cur=side+(b?active:i);} else cur=side+active;
+  held=b; int x=(p>>16)-left(),y=(short)p-10;
+  int w=(short)sys(37,7,0,0,0,0); if(w){w2c_app_wheel(&app,w);lines();}
+  if(!b){cur=side+active;x=(p>>16)-left();int d=dragging;dragging=0;if(d==1&&from==to&&from>=0){int c=from,col=(x<0?0:x>=W*8?W-1:x/8);from=to=-1;w2c_app_click(&app,col,c/W);work();lines();}return;}
+  if(!dragging){dragging=(x>=-12&&x<W*8+12&&y>=0&&y<H*16)?1:2;if(dragging==1)from=to=-1;}
+  if(dragging!=1)return;
+  x=(x+4)/8;y/=16; if(x<0)x=0;if(x>W)x=W;if(y<0)y=0;if(y>=H)y=H-1;
+  int c=y*W+x,old=to; if(from<0)from=c; to=c; if(old!=to)lines();
+}
+static int wide(void){return split?W*16+37:W*8+25;}
+static void draw(void){
+  int skin=sys(48,4,0,0,0,0); struct w2c_env*was=cur;
+  sys(12,1,0,0,0,0);
+  sys(0,(120<<16)+wide(),(60<<16)+(H*16+24+skin),0x34101418,0,(int)"maddis-os (AssemblyScript)");
+  cur=side; lines(); if(split){cur=side+1;lines();} bars(); cur=was; sys(12,2,0,0,0,0);
+}
+
+// ---- files ----
+struct __attribute__((packed)) finfo{u32 op,a,b,n;void*buf;u8 z;const char*path;};
+static int file(int op,int n,void*buf,const char*path,int*count){
+  struct finfo f={op,0,0,n,buf,0,path}; int r,b=(int)&f;
+  __asm__ volatile("int $0x40":"=a"(r),"+b"(b):"a"(70):"ecx","edx","esi","edi","memory"); if(count)*count=b; return r;
+}
+static void feed(const char*s){while(*s)w2c_app_feed(&app,(u8)*s++);}
+static u8 dir[32+304*32];
+static int list(void){
+  int n=0,r=file(1,32,dir,"/hd1/1",&n);
+  if(r&&r!=6)return 2;
+  for(int i=0;i<n&&i<32;i++){u8*d=dir+32+304*i;if((d[0]&8)||d[40]=='.')continue;feed((char*)d+40);feed(d[0]&16?"/\n":"\n");}
+  return 0;
+}
+
+// ---- internet ----
+static int neterr;
+static int net(int fn,int s,int a,int b,int c){int r,x=fn;__asm__ volatile("int $0x40":"=a"(r),"+b"(x):"a"(75),"c"(s),"d"(a),"S"(b),"D"(c):"memory");neterr=x;return r;}
+struct addr{unsigned short family;u8 port[2];u8 ip[4];u8 z[8];};
+static int now(void){return sys(26,9,0,0,0,0);}                 // hundredths of a second
+static const char low[]="\0\33" "1234567890-=\b\tqwertyuiop[]\r\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ",
+  high[]="\0\33" "!@#$%^&*()_+\b\tQWERTYUIOP{}\r\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
+static int english(int k){                                        // physical key -> letter, always US English. 0 = nothing
+  static int ext; k&=255; if(k==0xE0){ext=1;return 0;} int e=ext;ext=0;
+  if(k>=0x80)return 0; int m=sys(66,3,0,0,0,0),num=(m&128)&&!e;   // m: 1,2 shift 4,8 ctrl 64 caps 128 num lock
+  if(k>=0x47&&k<=0x53){
+    static const int pad[]={262,256,260,'-',258,'5',259,'+',263,257,261,0,127};
+    return num&&pad[k-0x47]!='-'&&pad[k-0x47]!='+'?"789-456+1230."[k-0x47]:pad[k-0x47]>=127||!e?pad[k-0x47]:0;}
+  if(e)return k==0x1C?13:k==0x35?'/':0;
+  if(k==0x3C)return 1002; if(k==0x3D)return 1003;                 // F2 split, F3 other side
+  if(k>=(int)sizeof low-1)return 0; int c=low[k];
+  if(m&12)return c=='c'?3:c=='v'?22:c=='l'?12:c=='f'?6:c=='d'?4:c=='o'?15:c=='n'?14:0;
+  if(m&0x30)return 0;
+  int up=(m&3)!=0; if(c>='a'&&c<='z'&&(m&64))up=!up; return (u8)(up?high[k]:c);
+}
+static void beat(void);
+static int stop(void){                                             // was Ctrl+C pressed while we wait?
+  for(int k;((k=sys(2,0,0,0,0,0))&255)==0;)if(english(k>>8)==3)cancelled=1; beat(); return cancelled;}
+static int recv_(int s,void*b,int n,int wait){                    // waits, but not forever
+  for(int t=now(),spin=0;;){int r=net(7,s,(int)b,n,0x40);if(r>=0)return r; if(neterr!=6)return -1;   // 6 = nothing yet
+    if(stop()||now()-t>wait)return -1; if(spin<300){spin++;sys(68,1,0,0,0,0);}else sys(5,1,0,0,0,0);}
+}
+static int conn(int type,const u8*ip,int port){
+  struct addr a={2,{port>>8,port},{ip[0],ip[1],ip[2],ip[3]},{0}};
+  int s=net(0,2,type,0,0); if(s==-1)return -1;
+  if(net(4,s,(int)&a,16,0)==-1){net(1,s,0,0,0);return -1;} return s;
+}
+static u8 pkt[600];
+static int lookup(const char*h,u8*ip){                            // name -> address
+  int v[4]={0},k=0; const char*p=h;
+  for(;*p>='0'&&*p<='9'||*p=='.';p++)if(*p=='.'){if(++k>3)break;}else v[k]=v[k]*10+*p-'0';
+  if(!*p&&k==3){for(int i=0;i<4;i++)ip[i]=v[i];return 1;}
+  u32 dns=0; for(int d=1;d<8;d++){u32 x=sys(76,(1<<16)|(d<<8)|4,0,0,0,0);if(x&&x!=~0u){dns=x;break;}}
+  if(!dns)return 0;
+  for(int try=0;try<3;try++){
+    int s=conn(2,(u8*)&dns,53); if(s==-1)return 0;
+    u8 id=now(); memset(pkt,0,12); pkt[0]=0x4d;pkt[1]=id;pkt[2]=1;pkt[5]=1; int n=12;
+    for(p=h;*p;){int L=n++,c=0;while(*p&&*p!='.'&&n<200){pkt[n++]=*p++;c++;}if(!c||c>63){net(1,s,0,0,0);return 0;}pkt[L]=c;if(*p)p++;}
+    pkt[n++]=0;pkt[n++]=0;pkt[n++]=1;pkt[n++]=0;pkt[n++]=1; int q=n;
+    net(6,s,(int)pkt,n,0); n=recv_(s,pkt,sizeof pkt,200); net(1,s,0,0,0);
+    if(cancelled)return 0; if(n<q||pkt[0]!=0x4d||pkt[1]!=id)continue;
+    int an=pkt[6]<<8|pkt[7],i=q;
+    while(an--&&i<n){
+      while(i<n&&pkt[i]&&pkt[i]<0xc0)i+=pkt[i]+1; i+=(i<n&&pkt[i]>=0xc0)?2:1;
+      if(i+10>n)break; int ty=pkt[i]<<8|pkt[i+1],l=pkt[i+8]<<8|pkt[i+9]; i+=10;
+      if(ty==1&&l==4&&i+4<=n){memcpy(ip,pkt+i,4);return 1;} i+=l;
+    }
+    return 0;
+  }
+  return 0;
+}
+static u8 file_[65536]; static int flen;
+static bool same(const char*a,const char*b){for(;*b;a++,b++)if(*a!=*b&&(*a|32)!=*b)return 0;return 1;}
+// Reads a page. keep=1 stores it in file_, keep=0 gives it to the app. Returns a problem number, 0 = fine.
+// post, if given, is text to send. Only our own PC gets the X-Maddis line.
+static int get(const char*u,int keep,const char*post){
+  static char host[64],req[1024],num[8]; static u8 b[1024]; static char head[1025]; u8 ip[4]; int port=80,n=0,i=0;
+  if(same(u,"https://"))return 4; if(same(u,"http://"))u+=7;
+  while(*u&&*u!='/'&&*u!=':'&&i<63)host[i++]=*u++; host[i]=0;
+  if(*u==':'){port=0;for(u++;*u>='0'&&*u<='9';u++)port=port*10+*u-'0';}
+  if(!lookup(host,ip))return cancelled?6:1;
+  int s=conn(1,ip,port); if(s==-1)return 2;
+  int pl=0; if(post)while(post[pl])pl++; for(int v=pl,j=6;j>=0;j--){num[j]=j<6?'0'+v%10:0;if(j<6)v/=10;}
+  const char*part[]={post?"POST ":"GET ",*u?u:"/"," HTTP/1.0\r\nHost: ",host,"\r\nUser-Agent: maddis-os\r\nConnection: close",keep&4?"\r\nX-Maddis: 1":"",post?"\r\nContent-Length: ":"",post?num:"","\r\n\r\n"};
+  for(i=0;i<9;i++)for(const char*p=part[i];*p&&n<1023;)req[n++]=*p++;
+  net(6,s,(int)req,n,0); if(post)for(int o=0,r;o<pl;o+=r)if((r=net(6,s,(int)post+o,pl-o,0))<=0)break;
+  int body=0,h=0,code=0,size=-1,r,end=0; flen=0;
+  while(!end&&!stop()&&(r=recv_(s,b,sizeof b,keep&2?12000:1000))>0)   // Claude gets 2 minutes
+    for(i=0;i<r;i++){
+    if(body){if(keep&1){if(flen==sizeof file_){end=1;break;}file_[flen++]=b[i];}else w2c_app_feed(&app,b[i]);if(size>=0&&++h==size){end=1;break;}continue;}
+    if(h==1024){net(1,s,0,0,0);return 3;}
+    head[h++]=b[i]; head[h]=0;
+    if(h>3&&head[h-1]=='\n'&&head[h-2]=='\r'&&head[h-3]=='\n'){
+      for(char*p=head;*p&&*p!='\n';p++)if(*p==' '){for(p++;*p>='0'&&*p<='9';p++)code=code*10+*p-'0';break;}
+      for(char*p=head;*p;p++){
+        if(same(p,"\ncontent-length: ")){size=0;for(p+=17;*p>='0'&&*p<='9';p++)size=size*10+*p-'0';}
+        if(code/100==3&&same(p,"\nlocation: https://")){net(1,s,0,0,0);return 4;}
+      }
+      if(code!=200||!size){net(1,s,0,0,0);return 3;}
+      body=1;h=0;
+    }
+  }
+  // KolibriOS bug (kernel tcp_input.inc .do_data): it ignores the other side's goodbye if we hung up first, and keeps that
+  // connection forever. About 470 of those and the internet stops. So: let the other side hang up first.
+  if(end&&!same(host,"127."))while(recv_(s,b,sizeof b,200)>0);
+  net(1,s,0,0,0); if(cancelled)return 6;
+  if(!body)return 2; return (keep&1)&&flen!=size?3:0;               // never run a half-downloaded app
+}
+#define HOME "10.0.2.2:8123"                                        // your Xubuntu, as seen from the window
+
+// ---- copy and paste, shared with KolibriOS and Xubuntu ----
+static char text[4100],last[4100]; static int lost;                 // when the helper last didn't answer
+#define nohost (lost&&now()-lost<1000)
+struct clip{u32 size,type,enc;char s[4100];}; static struct clip cl;
+static void copy(void){
+  int a=from<to?from:to,b=from<to?to:from,n=0;
+  for(int c=a;c<b;c++){
+    text[n++]=scr[c/W][c%W];
+    if(c%W==W-1||c==b-1){int full=text[n-1]!=' ';while(n&&text[n-1]==' ')n--;if(c<b-1&&!(full&&c%W==W-1))text[n++]='\n';}
+  }
+  text[n]=0; from=to=-1; if(!n)return;
+  cl.size=n+13;cl.type=0;cl.enc=1;memcpy(cl.s,text,n+1); sys(54,2,n+13,(int)&cl,0,0);
+  if(!nohost){cancelled=0;if(get(HOME "/clip",5,text)==2)lost=now();else memcpy(last,text,n+1);}
+  w2c_app_event(&app,5);
+}
+static void paste(void){
+  int n=0; from=to=-1; text[0]=0;
+  if(!nohost){cancelled=0;int r=get(HOME "/clip",5,0);if(r==2)lost=now();
+    if(!r&&flen<4096){file_[flen]=0;if(flen+1>4096||memcmp(file_,last,flen+1)){memcpy(text,file_,flen+1);memcpy(last,file_,flen+1);n=flen;}}}
+  int c=sys(54,0,0,0,0,0);
+  if(!n&&c>0){u32*p=(u32*)sys(54,1,c-1,0,0,0);
+    if((u32)p>1&&p!=(u32*)-1){if(p[1]==0&&p[0]>12){n=p[0]-12;if(n>4096)n=4096;memcpy(text,p+3,n);text[n]=0;}sys(68,13,(int)p,0,0,0);}}
+  if(!text[0]&&last[0])memcpy(text,last,sizeof text);
+  for(char*p=text;*p;p++)w2c_app_key(&app,*p<32&&*p>0?' ':*p);     // a pasted new line never presses Enter for you
+  if(text[0])w2c_app_event(&app,6);
+}
+static int claude(void){                                           // your PC passes the question on
+  int r=get(HOME "/ask",7,url); if(!r){file_[flen<65535?flen:65535]=0;feed((char*)file_);} return r;
+}
+// ---- the tiny web server (server/hello.c), which keeps its log in memory we both can see ----
+struct log{int count,beat,quit;u8 ip[32][4];}; static volatile struct log*logs; static int logged;
+static void beat(void){if(logs)logs->beat++;}
+static int serve(void){
+  if(!logs){logs=(void*)sys(68,22,(int)"maddis-serve",sizeof(struct log),5,0);if((u32)logs<4096){logs=0;return 2;}}
+  logs->quit=0; int was=logs->beat; logs->beat=was+1;
+  struct __attribute__((packed)){u32 op,a;const char*arg;u32 c,d;u8 z;const char*path;}f={7,0,"quiet",0,0,0,"/hd1/1/hello"};
+  int r,b=(int)&f; __asm__ volatile("int $0x40":"=a"(r),"+b"(b):"a"(70):"ecx","edx","esi","edi","memory"); if(r<=0)return 2;
+  logged=logs->count; sys(5,20,0,0,0,0); return 0;
+}
+static void visits(void){                                          // tell the terminal who came by
+  if(!logs)return; beat(); int n=logs->count,more=n-logged-4; if(n==logged)return;
+  if(more>0)logged+=more; else more=0;
+  struct w2c_env*was=cur;
+  for(;logged<n;logged++){volatile u8*i=logs->ip[logged&31];for(int s=0;s<=split;s++){cur=side+s;if(cur->on)w2c_app_visit(&app,logged+1,i[0],i[1],i[2],i[3],more);}more=0;}
+  for(int s=0;s<=split;s++){cur=side+s;lines();} cur=was;
+}
+static int mine(const char*u){if(same(u,"http://"))u+=7;return same(u,"localhost")?9:same(u,"127.0.0.1")?9:0;}
+static int local(int keep){                                        // localhost: visit our own web server, without leaving KolibriOS
+  static char u[4200]; const char*p=url; if(same(p,"http://"))p+=7; p+=9; if(*p==':')for(p++;*p>='0'&&*p<='9';p++);
+  int n=0; for(const char*s="127.0.0.1";*s;)u[n++]=*s++;           // KolibriOS only answers itself on this address
+  while(*p)u[n++]=*p++; u[n]=0; return get(u,keep,0);
+}
+static void say(int v,const char*t){char s[12];int i=11;s[11]=0;do s[--i]='0'+v%10;while(v/=10);feed(s+i);feed(t);}
+static int speed(void){                                            // 3000 pages from ourselves to ourselves, down one connection
+  static const u8 me[4]={127,0,0,1}; static const char ask_[]="GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"; static char b[2048];
+  int s=conn(1,me,80); if(s==-1)return 2; int t=now(),n=0;
+  for(;n<3000;n++){
+    if(net(6,s,(int)ask_,sizeof ask_-1,0)<=0)break;
+    int got=0,r; while((r=recv_(s,b+got,sizeof b-got,300))>0){got+=r;if(got>6&&!memcmp(b+got-7,"program",7)||got==sizeof b)break;}
+    if(r<=0)break;
+  }
+  t=now()-t; net(1,s,0,0,0); if(cancelled)return 6; if(!n)return 2; if(t<1)t=1;
+  say(n," pages in ");say(t*10," ms\n");say(n*100/t," pages a second, ");int us=t*10000/n;say(us/1000,".");if(us%1000<100)feed("0");if(us%1000<10)feed("0");say(us%1000," ms each\n"); return 0;
+}
+static int page(void){                                             // your PC does the https part and hands back the page
+  if(mine(url)){feed("http://localhost:8080/\n");return local(0);}
+  if(!same(url,"http://")&&!nohost){int r=get(HOME "/page",6,url);if(r!=2)return r;lost=now();}
+  if(same(url,"https://"))return 4;
+  feed(url);feed("\n"); return get(url,0,0);                       // plain http goes straight out from KolibriOS
+}
+static const char*const keepin[]={"/tmp0/1/maddis.set","/sys/maddis.set","/hd1/1/maddis.set"};
+static int load(void){
+  u8 b[40]; int n; for(int i=0;i<3;i++){n=0;int r=file(0,39,b,keepin[i],&n);if((!r||r==6)&&n>2&&n<40){b[n]=0;feed((char*)b);return 0;}} return 0;
+}
+static const char*const bookin[]={"/tmp0/1/maddis.web","/sys/maddis.web","/hd1/1/maddis.web"};
+static int books_(void){
+  static u8 b[4100]; for(int i=0;i<3;i++){int n=0,r=file(0,4000,b,bookin[i],&n);if((!r||r==6)&&n>0&&n<=4000){b[n]=0;feed((char*)b);return 0;}} return 0;
+}
+static void savebooks(void){
+  if(!*url){url[0]='\n';url[1]=0;} int n=0;while(url[n])n++;
+  for(int i=0;i<2;i++)if(!file(2,n,url,bookin[i],0))break;
+  if(!nohost){cancelled=0;if(get(HOME "/books",5,url)==2)lost=now();}
+}
+static void save(void){
+  int n=0;while(url[n])n++; for(int i=0;i<2;i++)if(!file(2,n,url,keepin[i],0))break;
+  if(!nohost){cancelled=0;if(get(HOME "/save",5,url)==2)lost=now();}   // and on the stick, for next time
+}
+static int update(void);
+static void splitto(int n){                                        // 1 = two sides, 0 = back to one
+  if(n==split)return; split=n; if(!n)active=0;
+  sys(67,n?5:120,-1,wide(),-1,0); // a 1024 screen just fits two sides
+  if(n&&!side[1].on){struct w2c_env*was=cur;cur=side+1;from=to=-1;cursor=1;cur->on=1;w2c_env_clear(0);wasm2c_app_instantiate(&app,cur);w2c_app_start(&app);work();cur=was;}
+  draw();
+}
+static void other(void){                                           // the other side reads the settings again
+  struct w2c_env*was=cur; cur=cur==side?side+1:side; if(cur->on){w2c_app_refresh(&app);work();if(split||cur==side)lines();} cur=was;
+}
+static int newchat(void){return get(HOME "/new",5,"x");}
+static void work(void){                                            // do what the app asked for
+  while(want){
+    int w=want; want=0; cancelled=0;
+    if(w==5){save();other();continue;}
+    if(w==8){savebooks();other();continue;}
+    if(split||cur==side)lines();
+    int r=w==1?list():w==2?page():w==4?claude():w==6?load():w==7?get(HOME "/open",5,url):w==9?books_():w==10?serve():w==11?(splitto(!split),0):w==12?speed():w==13?(logs?(logs->quit=1,logs=0,0):1):w==14?newchat():update();
+    w2c_app_done(&app,r);
+    if(w==10&&!r){                                                 // terminal on this side, the page on the other
+      struct w2c_env*was=cur; splitto(1); cur=was==side?side+1:side; w2c_app_local(&app); work(); lines(); cur=was; bars();
+    }
+  }
+}
+static int update(void){
+  if(get(HOME "/maddis",5,0)||flen<36||memcmp(file_,"MENUET01",8))return 5;
+  const char*spots[]={"/tmp0/1/maddis","/sys/maddis"};
+  for(int i=0;i<2;i++)if(!file(2,flen,file_,spots[i],0)&&file(7,0,0,spots[i],0)>0)quit();
+  return 5;
+}
+void main_(void){
+  sys(68,11,0,0,0,0); sys(66,1,1,0,0,0); sys(40,0xC0000027,0,0,0,0);
+  from=to=-1; cursor=1; cur->on=1; w2c_env_clear(0); wasm2c_app_instantiate(&app,cur); w2c_app_start(&app); work();
+  for(;;){
+    int e=sys(23,logs?15:500,0,0,0,0); visits(); cur=side+active;
+    if(e==1)draw();
+    else if(e==2){int k; while(((k=sys(2,0,0,0,0,0))&255)==0){
+      k=english(k>>8); if(!k)continue;
+      if(k==1002){splitto(!split);use(split);cur=side+active;continue;}
+      if(k==1003){if(split){use(!active);cur=side+active;}continue;}
+      if(k==22)paste();
+      else if(k==3&&from>=0&&from!=to)copy();
+      else{from=to=-1; w2c_app_key(&app,k);}
+      work();
+    } lines(); bars();}
+    else if(e==6)mouse();
+    else if(e==3&&((sys(17,0,0,0,0,0)>>8)&0xffffff)==1){if(logs)logs->quit=1;quit();}
+  }
+}

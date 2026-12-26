@@ -1,0 +1,41 @@
+#!/bin/bash
+# Puts maddis-os on the KOLIBRI USB stick. Deletes nothing. Safe to run again.
+USB="${1:-/run/media/$USER/KOLIBRI}"; DIR="$(cd "$(dirname "$0")" && pwd)"; RAW="$USB/kolibri.raw"
+stop(){ echo "STOP: $1"; exit 1; }
+[ -f "$RAW" ] || stop "can't find KolibriOS at $USB. Plug in the stick and open it first."
+need=""; command -v mcopy >/dev/null || need="$need mtools"; command -v xclip >/dev/null || need="$need xclip"; command -v qemu-system-i386 >/dev/null || need="$need qemu-system-x86"
+[ -z "$need" ] || sudo apt install -y $need || stop "couldn't install$need"
+mkdir -p "$USB/apps" && cp "$DIR/bin/maddis" "$DIR/bin/hello" "$USB/apps/" && cp "$DIR/xubuntu/start.sh" "$DIR/xubuntu/serve.py" "$USB/" || stop "couldn't copy to the stick"
+# KolibriOS keeps its settings in a small file inside kolibri.raw. Add maddis-os to startup and the desktop, once.
+export MTOOLS_SKIP_CHECK=1
+T=$(mktemp -d); P="$RAW@@1M"
+mcopy -n -i "$P" ::KOLIBRI.IMG "$T/k.img" && mcopy -n -i "$T/k.img" ::SETTINGS/AUTORUN.DAT "$T/a" && mcopy -n -i "$T/k.img" ::SETTINGS/ICON.INI "$T/i" || stop "couldn't read the KolibriOS settings. The app itself is on the stick."
+if ! grep -q '/hd1/1/maddis' "$T/a" || ! grep -q '/hd1/1/maddis' "$T/i"; then
+  pgrep -f 'qemu-system-i386.*kolibri.raw' >/dev/null && stop "close the KolibriOS window, then run this again."
+  [ -f "$USB/kolibri-original.img" ] || cp "$T/k.img" "$USB/kolibri-original.img" || stop "couldn't make a backup"
+  python3 - "$T/a" "$T/i" <<'PY' || stop "couldn't edit the settings"
+import re, sys
+def add(path, text):
+    d = open(path, 'rb').read(); nl = b'\r\n' if b'\r\n' in d else b'\n'
+    if b'/hd1/1/maddis' in d: return
+    if not d.endswith(b'\n'): d += nl
+    open(path, 'wb').write(d + text.encode().replace(b'\n', nl))
+add(sys.argv[1], '/hd1/1/maddis           ""   0\t# maddis-os\n')
+n = max([int(x) for x in re.findall(rb'^\[(\d+)\]', open(sys.argv[2], 'rb').read(), re.M)] or [0]) + 1
+add(sys.argv[2], f'[{n:02d}]\nname=MADDIS-OS\npath=/hd1/1/maddis\nparam=\nico=1\nx=272\ny=0\n')
+PY
+  mcopy -o -i "$T/k.img" "$T/a" ::SETTINGS/AUTORUN.DAT && mcopy -o -i "$T/k.img" "$T/i" ::SETTINGS/ICON.INI \
+    && mcopy -n -i "$T/k.img" ::SETTINGS/AUTORUN.DAT "$T/check" && cmp -s "$T/a" "$T/check" || stop "no room in the KolibriOS settings. Nothing in KolibriOS was changed."
+  if ! mcopy -o -i "$P" "$T/k.img" ::KOLIBRI.IMG; then mcopy -o -i "$P" "$USB/kolibri-original.img" ::KOLIBRI.IMG; stop "couldn't save, so I put the original back."; fi
+  mcopy -o -i "$P" "$T/k.img" ::EFI/KOLIBRIOS/KOLIBRI.IMG 2>/dev/null
+fi
+
+# The icon on your Xubuntu desktop and in the menu
+D="$(xdg-user-dir DESKTOP 2>/dev/null)"; [ -d "$D" ] || D="$HOME/Desktop"
+mkdir -p "$D" "$HOME/.local/share/applications"
+for F in "$D/maddis-os.desktop" "$HOME/.local/share/applications/maddis-os.desktop"; do
+  printf '[Desktop Entry]\nType=Application\nName=maddis-os\nComment=Open maddis-os in a window\nExec=bash "%s/xubuntu/open.sh"\nIcon=utilities-terminal\nTerminal=false\nCategories=System;\n' "$DIR" > "$F"; chmod +x "$F"
+done
+gio set -t string "$D/maddis-os.desktop" metadata::xfce-exe-checksum "$(sha256sum "$D/maddis-os.desktop" | cut -d' ' -f1)" 2>/dev/null
+sync; cmp -s "$DIR/bin/maddis" "$USB/apps/maddis" && echo "READY: maddis-os v5.1"
+command -v claude >/dev/null || [ -x "$HOME/.local/bin/claude" ] || echo "Note: the Claude chat needs Claude Code. Everything else works without it."
