@@ -31,6 +31,36 @@ Start your PC from the stick, and it opens straight into maddis-os, full screen.
 
 Want to know how it all works? Read **[HOW-IT-WORKS.md](HOW-IT-WORKS.md)**.
 
+## What it's really made of
+
+```
+YOUR PC
+  KolibriOS             the operating system, by other people. Mostly x86 assembly
+    maddis-os           this project. Runs as an x86 program
+      the shell         AssemblyScript   menu, commands, chat, web reader
+      the helper part   C                window, keys, internet, saving, start-up
+      sound             C + x86 assembly
+      https             C                a library by other people (Mbed TLS)
+```
+
+- **The whole shell is AssemblyScript.** Everything you see, and everything it decides. It's one file: `app/app.ts`.
+- **AssemblyScript can't reach the screen, the keyboard or the internet by itself.** It asks the C part, and the C part asks KolibriOS.
+- **On the stick there is no wasm and no sandbox.** The shell is turned into wasm, then C, then x86, before it goes on the stick.
+- **It doesn't use KolibriOS's own shell.** From KolibriOS it uses the screen, keyboard, USB, internet and desktop.
+- **Only the browser version runs as wasm.** That's `web/index.html`: the same shell, but without the chat, music, split screen and web server.
+
+The code written for the stick, counted in letters, without KolibriOS and the https library:
+
+| Written in | Share | Runs as |
+|---|---|---|
+| AssemblyScript | 39% | x86 |
+| C | 56% | x86 |
+| x86 assembly | 5% | x86 |
+
+GitHub's own bar shows other numbers. It also counts the Xubuntu scripts and the finished browser file.
+
+**What it can't do:** videos, big websites like YouTube, or using the graphics card for 3D or AI. KolibriOS has no driver for that on this PC, and no full browser.
+
 ## Two ways to run it
 
 You need a USB stick named `KOLIBRI` with KolibriOS on it (`kolibri.raw`), formatted as FAT32. Put maddis-os on it once:
@@ -51,7 +81,8 @@ It only adds files, checks your PC for problems, and tells you which key to tap.
 
 - **Runs on a real PC:** Ryzen 5 1400, ASRock A320, Realtek 8168h network. Other PCs may need other fixes.
 - **Works:** the menu, terminal, split and full screen, the web server, `https://` pages, the chat, NetSurf, saving on the stick.
-- **Sound:** through an NVIDIA RTX 20 or 30 card to an HDMI monitor. Type `beep` to test it, `music` to play your song. By itself it only plays once, on the very first start. Settings can play it at the next start once more.
+- **Sound:** through an NVIDIA RTX 20 or 30 card to an HDMI monitor. Type `beep` to test it, `music` to play your song, and `music` again to stop it. By itself it only plays once, on the very first start. Settings can play it at the next start once more.
+- **Check the stick** with `check` in maddis-os, or `bash xubuntu/check.sh` in Xubuntu. Use `restart`, not the power button.
 - **X hides it.** The icon brings it back right away, with your chat. `quit` really closes it.
 - **It runs from memory.** The stick is read once, when the PC starts. If it stops answering later, maddis-os, the chat and the song keep working. Saving and screenshots do need the stick. `status` tells you how it is doing.
 - **Updates:** pick Update in the menu. It gets the newest version from GitHub.

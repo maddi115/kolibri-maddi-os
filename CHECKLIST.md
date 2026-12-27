@@ -1,22 +1,32 @@
 # Checklist
 
-## v9.3 (next)
+## v9.3, 2026-12-26 (this version)
 
 **Music**
-- [ ] `music` while it plays stops it. `music` again starts it
-- [ ] The message says how: `playing. type music again to stop it`
-- [ ] Music in the menu, so no typing is needed
+- [x] `music` plays your song, and `music` again stops it. Ten times in a row on a test PC
+- [x] The message says how
+- [x] Music in the menu
 
 **Stick**
-- [ ] A command that only checks the stick's file list
-- [ ] If the damage comes back, find what causes it
+- [x] Found the most likely cause of the damage: the power went off while KolibriOS was writing
+- [x] Settings and bookmarks are saved in a way that can't damage the list. 20 power cuts, no damage
+- [x] `check` in maddis-os reads everything back
+- [x] `xubuntu/check.sh` looks for damage, and can repair it
+- [ ] `music` on the real PC. It did not work there on December 26, still to look into
+- [ ] No new damage on the real stick after a few days
 
-**After that**
+## Next
+
+- [ ] Find out why `music` did not work on the real PC
 - [ ] `report` with a QR code, to copy text to a phone
 - [ ] The chat can read files on the stick after a yes, but never `keys.txt`
 - [ ] Play the mp3 directly
 
-## v9.2 (this version)
+**Ideas, not decided and not built**
+- [ ] The shell in x86 assembly instead of AssemblyScript. It would not feel faster, and the browser version could not use it
+- [ ] A small wasm box inside the shell, to run small apps safely
+
+## v9.2, 2026-12-26
 
 - [x] X hides maddis-os. It keeps running, and the icon brings it back with the chat still there
 - [x] `quit` is the real goodbye. After that it opens again from memory
@@ -27,7 +37,7 @@
 - [x] X and the icon 10 times on the real PC, with the chat still there
 - [x] `music` three times on the real PC
 - [x] Repaired the damaged file list on the stick
-- [ ] Find out what damaged it
+- [x] Find out what damaged it, see v9.3
 
 ## v9.1
 

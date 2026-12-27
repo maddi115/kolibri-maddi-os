@@ -1,5 +1,5 @@
 // Sound and updates, when we run from the USB stick. host.c includes this.
-#define VERSION 92                                                  // goes up with every update. 92 is v9.2
+#define VERSION 93                                                  // goes up with every update. 93 is v9.3
 struct talk{int state,quit;char line[120];}; static volatile struct talk*talk; // shared with server/sound.c
 static int launch(const char*path,const char*arg){
   struct __attribute__((packed)){u32 op,a;const char*arg;u32 c,d;u8 z;const char*path;}f={7,0,arg,0,0,0,path};
@@ -19,7 +19,7 @@ static int sound(int what){
   sys(5,8,0,0,0,0); front(); if(what==2)return 0;                  // KolibriOS gives the keyboard to every program that opens. We want it back
   for(int t=now();!stop()&&now()-t<1500&&(talk->state==1||(!what&&talk->state==2));)sys(5,2,0,0,0,0);
   if(cancelled){hush();feed("stopped\n");return 0;}
-  if(what&&talk->state==2){feed("playing. type music stop to stop it\n");return 0;}
+  if(what&&talk->state==2){feed("playing. type music again to stop it\n");return 0;}
   if(talk->state==1){feed("it didn't answer. ");}
   static char line[121]; for(int i=0;i<120;i++)line[i]=talk->line[i]; if(line[0]){feed(line);feed("\n");}
   if(!what&&talk->state==3)feed("did you hear them? if not, send the file apps/sound.txt from the stick\n");

@@ -50,6 +50,6 @@ for F in "$D/maddis-os.desktop" "$HOME/.local/share/applications/maddis-os.deskt
   printf '[Desktop Entry]\nType=Application\nName=maddis-os\nComment=Open maddis-os in a window\nExec=bash "%s/xubuntu/open.sh"\nIcon=utilities-terminal\nTerminal=false\nCategories=System;\n' "$DIR" > "$F"; chmod +x "$F"
 done
 gio set -t string "$D/maddis-os.desktop" metadata::xfce-exe-checksum "$(sha256sum "$D/maddis-os.desktop" | cut -d' ' -f1)" 2>/dev/null
-sync; cmp -s "$DIR/bin/maddis" "$USB/apps/maddis" && echo "READY: maddis-os v9.2"
+sync; cmp -s "$DIR/bin/maddis" "$USB/apps/maddis" && echo "READY: maddis-os v9.3, 2026-12-26"
 [ -d "$USB/EFI/KOLIBRIOS" ] || echo "To start your PC from the stick: bash $DIR/xubuntu/stick.sh"
 [ -f "$USB/keys.txt" ] || echo "For the chat: bash $DIR/xubuntu/key.sh   (once, to add your key)"

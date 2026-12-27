@@ -37,7 +37,7 @@ static int fetch(const char*u,const char*more,const char*post,int*start){
   for(;*u&&*u!='#'&&n<4500;u++){static const char h[]="0123456789ABCDEF";if((u8)*u<=32||(u8)*u>126||*u=='"'||*u=='<'||*u=='>'){req[n++]='%';req[n++]=h[(u8)*u>>4];req[n++]=h[*u&15];}else req[n++]=*u;} req[n]=0;
   n=addto(req,n,sizeof req," HTTP/1.1\r\nHost: "); n=addto(req,n,sizeof req,host);
   if(port!=(tls?443:80)){char num[8];int v=port,j=7;num[7]=0;do num[--j]='0'+v%10;while(v/=10);n=addto(req,n,sizeof req,":");n=addto(req,n,sizeof req,num+j);}
-  n=addto(req,n,sizeof req,"\r\nUser-Agent: Mozilla/5.0 (X11; Linux x86_64) maddis-os/9.2\r\nAccept: text/html,text/plain,application/json\r\nAccept-Language: en\r\nAccept-Encoding: identity\r\nConnection: close\r\n");
+  n=addto(req,n,sizeof req,"\r\nUser-Agent: Mozilla/5.0 (X11; Linux x86_64) maddis-os/9.3\r\nAccept: text/html,text/plain,application/json\r\nAccept-Language: en\r\nAccept-Encoding: identity\r\nConnection: close\r\n");
   if(more)n=addto(req,n,sizeof req,more);
   if(post){char num[12];int v=slen(post),j=11;num[11]=0;do num[--j]='0'+v%10;while(v/=10);n=addto(req,n,sizeof req,"Content-Length: ");n=addto(req,n,sizeof req,num+j);n=addto(req,n,sizeof req,"\r\n");}
   n=addto(req,n,sizeof req,"\r\n");
@@ -196,7 +196,7 @@ static int webpage(const char*u){
 static char talk_[TALK],body_[TALK+4000],answer_[16000],key_[600]; static int talkn;   // the talk so far, as JSON. Forgotten when we close
 static const char RULES_[]="You are the chat inside maddis-os, a small text shell running on KolibriOS, started from a USB stick on a real PC. Be friendly, clear and short: under 150 words unless asked for more. "
   "Use plain ASCII letters and short paragraphs. No headings, bold, tables or links in brackets. Put programs between lines of ```, but write maddis-os commands inside the sentence. "
-  "maddis-os commands, if they ask: menu, get ADDRESS, search WORDS, chat, serve, speed, stop, split (F2), full (F11), netsurf, screenshot (F12), music, music stop, beep (tests the sound), update, settings, status, hide (X does it too; the icon brings it back), quit, restart, help. "
+  "maddis-os commands, if they ask: menu, get ADDRESS, search WORDS, chat, serve, speed, stop, split (F2), full (F11), netsurf, screenshot (F12), music (starts it, and stops it again), check (looks for damage on the stick), beep (tests the sound), update, settings, status, hide (X does it too; the icon brings it back), quit, restart, help. "
   "You cannot run commands or see the screen or files, so never claim that you did.";
 static int setting(const char*name,char*out,int max){              // one line of keys.txt, like minimax=...
   static u8 b[4100]; int n=kept?readall(ram("keys.txt"),b,4096):0,k=slen(name),o=0; if(!n)n=readall(root("keys.txt"),b,4096); b[n]=0;

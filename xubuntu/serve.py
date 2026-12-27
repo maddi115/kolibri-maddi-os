@@ -136,12 +136,13 @@ def show(url):  # web pages only, nothing else can be opened this way
 PLAYERS = (['mpv', '--no-video', '--really-quiet'], ['ffplay', '-nodisp', '-autoexit', '-loglevel', 'quiet'], ['mpg123', '-q'],
            ['cvlc', '-q', '--play-and-exit'], ['gst-play-1.0', '-q', '--no-interactive'])
 song, played = None, False
-def music(what):  # s = maddis-os just opened (once per window), p = play, x = stop
+def music(what):  # s = maddis-os just opened (once per window), t = play, or stop if it plays, x = stop
     global song, played
     playing = song and song.poll() is None
     if what == b's' and played: return b'ok'
     if playing: song.terminate(); song.wait()
     if what == b'x': return b'ok' if playing else b''
+    if what == b't' and playing: return b'x'
     played = True
     file, player = os.path.join(HERE, 'song.mp3'), next((p for p in PLAYERS if shutil.which(p[0])), None)
     if not player or not os.path.isfile(file): return b''

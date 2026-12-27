@@ -328,7 +328,15 @@ static const char*spot(int i,const char*name){                     // the places
 static int readkept(const char*name,int max){
   static u8 b[4100]; const char*p; for(int i=0;(p=spot(i,name));i++){int n=0,r=file(0,max,b,p,&n);if((!r||r==6)&&n>0&&n<=max){b[n]=0;feed((char*)b);return 0;}} return 0;
 }
-static void keep_(const char*name){int n=0;while(url[n])n++; for(int i=0;i<2;i++){const char*p=spot(i,name);if(!p||(!file(2,n,url,p,0)&&!kept))break;}}
+// The stick keeps a list of where the pieces of each file are. If the power goes off while that list changes, it can get damaged.
+// So these two files always stay the same size, and we write over them. Then the list never changes. Nothing new = nothing written.
+static int over(const char*p,int size){
+  static u8 b[4100],i[40]; int n=0; while(url[n])n++; if(n>size)size=n; memcpy(b,url,n); memset(b+n,0,size-n);
+  if(!file(5,0,i,p,0)&&*(int*)(i+32)==size){static u8 old[4100];int g=0,r=file(0,size,old,p,&g);if(!r&&g==size&&!memcmp(old,b,size))return 0; return file(3,size,b,p,0);}
+  return file(2,size,b,p,0);
+}
+static void keep_(const char*name){if(native){over(in(name),name[7]=='w'?4000:39);if(kept)over(ram(name),name[7]=='w'?4000:39);return;}
+  int n=0;while(url[n])n++; for(int i=0;i<2;i++){const char*p=spot(i,name);if(!p||(!file(2,n,url,p,0)&&!kept))break;}}
 static int load(void){if(native)feed("u");return readkept("maddis.set",39);}
 static int books_(void){return readkept("maddis.web",4000);}
 static void savebooks(void){
@@ -354,8 +362,8 @@ static int netsurf(void){                                         // the bigger 
 }
 static int music(int play){                                        // your PC makes the sound
   static int began; if(play&&url[0]=='s'&&began++)return 0;
-  if(native)return play?sound(url[0]=='s'?2:1):hush();
-  return get(HOME "/music",5,!play?"x":url[0]=='s'?"s":"p");
+  if(native)return !play?hush():url[0]=='p'&&!hush()?14:sound(url[0]=='s'?2:1);   // 14 = it was playing, so now it's off
+  int r=get(HOME "/music",5,!play?"x":url[0]=='s'?"s":"t"); return !r&&flen&&file_[0]=='x'?14:r;
 }
 static int stick(void){                                            // really read from the stick, a different spot each time. 0 = fine
   static u8 b[4096]; static u32 spot_; struct finfo f={5,0,0,0,b,0,root("song.pcm")}; int r,x=(int)&f; __asm__ volatile("int $0x40":"=a"(r),"+b"(x):"a"(70):"ecx","edx","esi","edi","memory");
@@ -364,8 +372,16 @@ static int stick(void){                                            // really rea
 }
 // X hides us. We keep running, so the icon brings everything back at once, with no loading. "quit" is the real goodbye.
 static int hide(void){static u8 b[1024];sys(9,(int)b,-1,0,0,0);return sys(18,22,1,*(int*)(b+30),0,0)?1:0;}
+static int again(void){hush();if(logs)logs->quit=1;sys(5,50,0,0,0,0);return sys(18,9,3,0,0,0);}   // first let everything finish writing
+static int check(void){                                            // read the whole stick part of maddis-os back. Changes nothing
+  if(!native||memory)return 8; static const char*const n[]={"maddis","sound","monsound.sys","cacert.pem","hello"}; int bad=0;
+  for(int i=0;i<5;i++){int a=readall(in(n[i]),file_,1000000),b=kept?readall(ram(n[i]),file_+1000000,1000000):a; if(!a||a!=b||(kept&&memcmp(file_,file_+1000000,a))){feed("  damaged: ");feed(n[i]);feed("\n");bad++;}}
+  if(!bad)feed("program files: fine\n"); static u8 i_[40]; if(file(5,0,i_,root("song.pcm"),0)){feed("song:          none\n");return bad?1:0;}
+  u32 size=*(u32*)(i_+32),at_=0; while(at_<size&&!stop()){u32 k=size-at_<262144?size-at_:262144; struct finfo f={0,at_,0,k,file_,0,root("song.pcm")}; int r,x=(int)&f; __asm__ volatile("int $0x40":"=a"(r),"+b"(x):"a"(70):"ecx","edx","esi","edi","memory"); if(r||(u32)x!=k)break; at_+=k;}
+  if(cancelled)return 6; feed(at_<size?"song:          damaged\n":"song:          fine\n"); return bad||at_<size?1:0;
+}
 static int status(void){                                           // what works right now, in plain words
-  feed("version:      v9.2\n"); feed(memory?"started from: the small spare copy. the stick did not open\n":kept?"started from: memory. opens without the stick\n":native?"started from: the USB stick\n":"started from: a window on Xubuntu\n");
+  feed("version:      v9.3, 2026-12-26\n"); feed(memory?"started from: the small spare copy. the stick did not open\n":kept?"started from: memory. opens without the stick\n":native?"started from: the USB stick\n":"started from: a window on Xubuntu\n");
   u32 ip=0; for(int d=1;d<8;d++){u32 x=sys(76,(1<<16)|(d<<8)|2,0,0,0,0);if(x&&x!=~0u){ip=x;break;}}
   if((ip&0xFFFF)==0xFEA9)feed("internet:     no, the router didn't answer\n");     // KolibriOS made this one up itself
   else if(ip){feed("internet:     yes, address ");for(int i=0;i<4;i++){words((ip>>(i*8))&255);feed(i<3?".":"\n");}} else feed("internet:     no address yet. is the cable in?\n");
@@ -382,7 +398,7 @@ static void work(void){                                            // do what th
     if(w==5){save();other();continue;}
     if(w==8){savebooks();other();continue;}
     if(split||cur==side)lines();
-    int r=w==1?list():w==2?page():w==4?chat():w==6?load():w==7?(native?netsurf():get(HOME "/open",5,url)):w==9?books_():w==10?serve():w==11?(splitto(!split),0):w==12?speed():w==13?(logs?(logs->quit=1,logs=0,0):1):w==14?newchat():w==15?fullscreen():w==22?shoot():w==23?(native?sound(0):8):w==16?music(1):w==17?music(0):w==18?ready():w==24?(native?hide():8):w==25?(native?(leave(),0):8):w==19?status():w==21?netsurf():w==20?sys(18,9,3,0,0,0):update();
+    int r=w==1?list():w==2?page():w==4?chat():w==6?load():w==7?(native?netsurf():get(HOME "/open",5,url)):w==9?books_():w==10?serve():w==11?(splitto(!split),0):w==12?speed():w==13?(logs?(logs->quit=1,logs=0,0):1):w==14?newchat():w==15?fullscreen():w==22?shoot():w==23?(native?sound(0):8):w==16?music(1):w==17?music(0):w==18?ready():w==24?(native?hide():8):w==25?(native?(leave(),0):8):w==19?status():w==21?netsurf():w==26?check():w==20?again():update();
     w2c_app_done(&app,r);
     if(w==10&&!r){                                                 // terminal on this side, the page on the other
       struct w2c_env*was=cur; splitto(1); cur=was==side?side+1:side; w2c_app_local(&app); work(); lines(); cur=was; bars();

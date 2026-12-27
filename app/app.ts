@@ -31,7 +31,8 @@ function starts(p: usize, n: i32, s: string): bool { return n >= s.length && sam
 function copy(p: usize, s: string): i32 { for (let i = 0; i < s.length; i++) store<u8>(p + i, <u8>s.charCodeAt(i)); return s.length; }
 function rule(): void { style(6); put(32); for (let i = 2; i < W; i++) put(LINE); style(0); }     // a thin line across
 function top(s: string): void { style(32); clear(); style(4); print(" maddis-os"); style(2); print("  /  "); style(3); print(s); put(10); rule(); put(10); }
-function foot(row: i32, s: string): void { for (; row < H - 2; row++) put(10); rule(); put(10); style(2); print(s); style(0); }
+function foot(row: i32, s: string): void { if (row > H - 2) { style(2); print(s); style(0); return; }   // a full screen has no room for the line
+  for (; row < H - 2; row++) put(10); rule(); put(10); style(2); print(s); style(0); }
 function choice(i: i32, s: string, more: string): void {   // one line you can pick
   style(i == pick ? 1 : 0); print(i == pick ? " > " : "   "); print(s);
   for (let k = s.length; k < 24; k++) put(32);
@@ -54,7 +55,7 @@ function did(i: i32): void { if (!load<u8>(tick + i)) { store<u8>(tick + i, 1); 
 function colorName(): string { return color == 0 ? "green" : color == 1 ? "amber" : color == 2 ? "white" : "blue"; }
 
 // ---- screens ----
-const MENUS = 15;
+const MENUS = 16;
 function draw(): void {
   if (mode == MENU) {
     style(32); clear(); style(4); banner(); style(0); put(10);
@@ -72,7 +73,8 @@ function draw(): void {
     choice(11, "NetSurf", "a bigger browser, with pictures");
     choice(12, "Screenshot", "F12 does it anytime, anywhere");
     choice(13, "Update", usb ? "get the newest maddis-os" : "open the newest maddis-os");
-    if (usb) choice(14, "Hide", "or press X. the icon brings it back"); else put(10);
+    choice(14, "Music", "plays your song. again stops it");
+    if (usb) choice(15, "Hide", "or press X. icon brings it back"); else put(10);
     foot(9 + MENUS, usb ? " Up/Down pick   Enter open   F2 split   F11 the desktop" : " Up/Down pick   Enter open   F2 split   F11 full screen");
   } else if (mode == SETTINGS) {
     top("Settings");
@@ -746,7 +748,7 @@ export function feed(c: i32): void {              // one letter of what we asked
     else if (got > 1 && got < 2 + TICKS) store<u8>(tick + got - 2, c == 49 ? 1 : 0);
     else if (got == 2 + TICKS) startFull = c == 49 ? 1 : 0; else if (got == 3 + TICKS) song = c == 50 ? 1 : 0; else if (got == 4 + TICKS) stickFull = c == 48 ? 0 : 1;
     got++;
-  } else if (waiting == 9) loadBook(c); else if (waiting != 7 && waiting != 10 && waiting != 21 && (waiting < 15 || waiting == 19 || waiting == 23 || (waiting == 16 && !first))) put(c);
+  } else if (waiting == 9) loadBook(c); else if (waiting != 7 && waiting != 10 && waiting != 21 && (waiting < 15 || waiting == 19 || waiting == 23 || waiting == 26 || (waiting == 16 && !first))) put(c);
 }
 let first = false;
 function playFirst(): void { if (!song) return; waiting = 16; first = true; store<u8>(saved, 115); ask(16, saved, 1); }   // "s": only once per window
@@ -791,7 +793,9 @@ export function done(problem: i32): void {        // everything has arrived, or 
   if (was == 21 && mode == SHELL) print(problem ? "NetSurf isn't in this KolibriOS\n" : "opening NetSurf. the first time it downloads itself\n");
   if (was == 15) { if (problem) { if (mode == SHELL) print("full screen only works in the KolibriOS version\n"); } }
   if (was == 23 && problem) print(problem == 7 ? "only from the USB stick\n" : "beep is only for the USB stick. in the window, type music\n");
-  if (was == 16 && !(usb && !problem)) print(problem == 7 ? "music only works in the KolibriOS version\n" : problem == 2 ? "can't reach the Xubuntu helper\n" : problem == 8 ? "the song doesn't play from the stick yet\n" : problem ? "no song yet. the README says how to add one\n" : "playing. type music stop to stop it\n");
+  if (was == 16 && mode != SHELL) { if (problem && problem != 14) { pageReset(); hereLen = 0; mode = PAGE; titleLen = copy(title, "Music"); note(problem == 2 ? "Can't reach the Xubuntu helper." : problem == 7 ? "Music only works in the KolibriOS version." : problem == 6 ? "Cancelled." : "No song yet. The README says how to add one."); } draw(); return; }
+  if (was == 26) print(problem == 8 ? "that only works from the USB stick\n" : problem == 6 ? "cancelled\n" : problem ? "the stick has damage. in Xubuntu run:\nbash ~/kolibri-maddi-os/xubuntu/check.sh\n" : "all good\n");
+  if (was == 16 && problem == 14) print("stopped\n"); else if (was == 16 && !(usb && !problem)) print(problem == 7 ? "music only works in the KolibriOS version\n" : problem == 2 ? "can't reach the Xubuntu helper\n" : problem == 8 ? "the song doesn't play from the stick yet\n" : problem ? "no song yet. the README says how to add one\n" : "playing. type music again to stop it\n");
   if (was == 17) print(problem ? "nothing is playing\n" : "stopped\n");
   if (was == 13) print(problem ? "it wasn't on\n" : "web server is off\n");
   if (was == 2) {
@@ -840,7 +844,7 @@ function enter(): void {
     if (pick == 0) openType(); else if (pick == 1) openText("https://news.ycombinator.com/");
     else if (pick < 4) openApp(pick - 2); else if (pick == 4) openChat(); else if (pick == 5) go(BOOK); else if (pick == 6) { waiting = 11; ask(11, buf, 0); }
     else if (pick == 7) { waiting = 10; ask(10, buf, 0); } else if (pick == 8) go(LIST); else if (pick == 9) go(SETTINGS);
-    else if (pick == 10) openShell(); else if (pick == 11) { waiting = 21; ask(21, buf, 0); } else if (pick == 12) { waiting = 22; ask(22, buf, 0); } else if (pick == 14) { waiting = 24; ask(24, buf, 0); } else { clear(); print("\n Looking for a new version..."); waiting = 3; ask(3, buf, 0); }
+    else if (pick == 10) openShell(); else if (pick == 11) { waiting = 21; ask(21, buf, 0); } else if (pick == 12) { waiting = 22; ask(22, buf, 0); } else if (pick == 14) { store<u8>(buf, 112); waiting = 16; ask(16, buf, 1); } else if (pick == 15) { waiting = 24; ask(24, buf, 0); } else { clear(); print("\n Looking for a new version..."); waiting = 3; ask(3, buf, 0); }
   } else if (mode == SETTINGS) {
     if (pick == 0) { color = (color + 1) % 4; style(16 + color); store<u8>(tick + 4, 1); save(); }
     else if (pick == 1) { startShell ^= 1; save(); }
@@ -907,7 +911,7 @@ function shellKey(c: i32): void {
 }
 function run(): void {
   if (len == 0) return;
-  if (is("help")) print("menu  settings  checklist  bookmarks  hn\nget wikipedia.org  open a web page\nsearch cheap usb   search the web\nchat               talk to an AI\nask what is x86    one quick question\nserve  speed  stop the web server, its speed, turn it off\nsplit              two sides (F2). F3 is the other side\nfull               full screen or not (F11)\nnetsurf            a bigger browser\nscreenshot         a picture of the screen (F12)\nmusic  music stop  the startup song\nbeep               test the monitor's sound (stick only)\nhide  quit         hide it (X does too), or really close it\nstatus  restart    what works, and start over\nls  add 2 3  about  hello  meow  clear  update\nEsc is the menu. Ctrl+C cancels or copies, Ctrl+V pastes.\n");
+  if (is("help")) print("menu  settings  checklist  bookmarks  hn\nget wikipedia.org  open a web page\nsearch cheap usb   search the web\nchat               talk to an AI\nask what is x86    one quick question\nserve  speed  stop the web server, its speed, turn it off\nsplit              two sides (F2). F3 is the other side\nfull               full screen or not (F11)\nnetsurf            a bigger browser\nscreenshot         a picture of the screen (F12)\nmusic              play your song, or stop it\ncheck              look for damage on the stick\nbeep               test the monitor's sound (stick only)\nhide  quit         hide it (X does too), or really close it\nstatus  restart    what works, and start over\nls  add 2 3  about  hello  meow  clear  update\nEsc is the menu. Ctrl+C cancels or copies, Ctrl+V pastes.\n");
   else if (is("menu")) go(MENU); else if (is("settings")) go(SETTINGS); else if (is("checklist")) go(LIST);
   else if (is("hn")) openText("https://news.ycombinator.com/"); else if (is("google")) openApp(0); else if (is("chatgpt")) openApp(1); else if (is("claude")) openApp(2); else if (is("minimax")) { chatWith = 0; picked = true; openChat(); } else if (is("chat")) openChat();
   else if (is("bookmarks")) go(BOOK); else if (is("serve")) { waiting = 10; ask(10, buf, 0); }
@@ -918,6 +922,7 @@ function run(): void {
   else if (is("music")) { waiting = same(buf, len, "music stop") ? 17 : 16; store<u8>(buf, 112); ask(waiting, buf, 1); }
   else if (is("beep")) { print("listen...\n"); waiting = 23; ask(23, buf, 0); }
   else if (is("status")) { waiting = 19; ask(19, buf, 0); }
+  else if (is("check")) { print("reading everything back. a few seconds...\n"); waiting = 26; ask(26, buf, 0); }
   else if (is("hide")) { waiting = 24; ask(24, buf, 0); }
   else if (is("quit")) { waiting = 25; ask(25, buf, 0); }
   else if (is("restart")) { print("restarting...\n"); waiting = 20; ask(20, buf, 0); }
@@ -939,6 +944,6 @@ function banner(): void {
   print("| |\\/| |/ _` |/ _` |/ _` | / __|_____ / _ \\/ __|\n");
   print("| |  | | (_| | (_| | (_| | \\__ \\_____| (_) \\__ \\\n");
   print("|_|  |_|\\__,_|\\__,_|\\__,_|_|___/      \\___/|___/\n");
-  style(0); print("\nv9.2: a tiny web-ready shell in AssemblyScript,\nrunning on KolibriOS x86 assembly.\n");
+  style(0); print("\nv9.3: a tiny web-ready shell in AssemblyScript,\nrunning on KolibriOS x86 assembly.\n");
 }
 export function start(): void { waiting = 6; ask(6, buf, 0); }

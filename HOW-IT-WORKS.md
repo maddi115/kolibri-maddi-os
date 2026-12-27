@@ -41,7 +41,7 @@ Short steps, plain words, nothing left out.
 1. You write `app.ts`.
 2. It becomes **one** `app.wasm`.
 3. A browser runs that file as it is.
-4. For KolibriOS, the wasm is turned into C, then into an x86 program. There is no wasm left in it, and nothing is translated while it runs.
+4. For KolibriOS, the wasm is turned into C, then into an x86 program. There is no wasm left in it, no sandbox around it, and nothing is translated while it runs. The README has a [short picture of what is written in what](README.md#what-its-really-made-of).
 
 **The trick that makes this work:** the app only knows four outside functions.
 
@@ -96,6 +96,7 @@ When the answer to `ask` arrives, the connector calls `feed` once per letter, th
 | `web/index.html` | The finished browser version, one file | never by hand, the build makes it |
 | `xubuntu/serve.py` | The helper: https, clipboard, song, chat, saving, screenshots | add something your PC should do |
 | `xubuntu/stick.sh` | Gets the stick ready to start a PC | change how it starts |
+| `xubuntu/check.sh` | Looks for damage on the stick, and can repair it | almost never |
 | `xubuntu/key.sh` | Saves your chat key on the stick | add another AI (with `serve.py`) |
 | `xubuntu/start.sh`, `open.sh` | Open the window and start the helper | change the window or its memory |
 | `bench/` | The speed test in the README | test another job |
@@ -144,7 +145,7 @@ There are two whole copies of the app, each with its own memory. That's why one 
 1. `sound.c` opens the driver, `monsound.sys`. The driver finds the NVIDIA card and keeps half a megabyte of memory for sound.
 2. It looks at which cable the monitor is on, and tells the card: this is HDMI, leave room for sound, a monitor that takes stereo is there.
 3. It finds the way out to the monitor, and points the card at our memory. The card reads it around and around, and `sound.c` keeps filling the part that was just played.
-4. What it saw goes in `apps/sound.txt`. If you hear nothing, that file says how far it got.
+4. What it saw goes in `apps/sound.txt`. If you hear nothing, that file says how far it got. `music` only writes it when something went wrong.
 
 `music` does the same with `song.pcm`, a plain copy of your mp3 that `install.sh` makes. It plays by itself only once, on the very first start. While it plays, a copy is kept in memory, so the next time it does not need the stick.
 
@@ -189,7 +190,7 @@ KolibriOS tells `host.c` about F12 even when another program has the keyboard. `
 3. If you typed `quit`, it really closes. The icon then opens the copy in memory. That takes less than a tenth of a second, and the stick isn't needed.
 4. Turning the PC off empties the memory. The next start reads the stick once more.
 
-Settings and bookmarks are saved twice: in memory and on the stick. In the Xubuntu window, X still closes it.
+Settings and bookmarks are saved twice: in memory and on the stick. Those two files never change size, so a power cut can't damage the list of files. In the Xubuntu window, X still closes it.
 
 **...start it with a song**
 1. The app loads your settings.
@@ -259,7 +260,7 @@ If maddis-os is open, type `update` in it to get the new one without closing the
 4. Build and install, type `update`, then type `hi`.
 
 **Add something only the system can do** (this is how `music` works)
-1. Pick a new number for `ask`. 1 to 25 are taken. The list is at the top of `app.ts`.
+1. Pick a new number for `ask`. 1 to 26 are taken. The list is at the top of `app.ts`.
 2. In `app.ts`, set `waiting` to it and call `ask`. Handle the answer in `done()`.
 3. In `host.c`, add it to `work()`.
 4. In `web/template.html`, do it there too, or let it say no.
@@ -290,7 +291,7 @@ The `speed` command inside maddis-os showed about 20,000 a second. That's Kolibr
 - The chat: long messages, code, errors, switching AIs, stopping
 
 **Not proven yet**
-- What damaged the file list on the stick
+- That the file list on the real stick stays healthy. It did in 20 power cuts on a test PC
 - Real answers from Claude
 - Opening the page from a phone
 - Screenshots on a real PC. They work on a test PC and in the Xubuntu window

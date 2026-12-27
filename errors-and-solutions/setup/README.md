@@ -11,4 +11,4 @@
 | 3 | ["no room inside KolibriOS"](03-no-room-inside-kolibrios.md) | 🟡 Medium | ✅ Fixed |
 | 4 | [`update` says "no update found"](04-update-says-nothing-found.md) | 🟢 Easy | ✅ Fixed |
 | 5 | [Reading the stick fails with error 11 (QEMU only)](05-qemu-stick-error-11.md) | 🟡 Medium | ↪️ Way around it |
-| 6 | ["Read-only file system" while installing](06-stick-locks-itself.md) | 🟡 Medium | ↪️ Way around it |
+| 6 | ["Read-only file system": the file list on the stick is damaged](06-stick-locks-itself.md) | 🔴 Hard | 🧪 Fixed in tests |

@@ -1,25 +1,34 @@
-# "Read-only file system" while installing
+# "Read-only file system": the file list on the stick is damaged
 
-**Now:** ↪️ Way around it  
-**How hard:** 🟡 Medium
+**Now:** 🧪 Fixed in tests  
+**How hard:** 🔴 Hard
 
 ## What you see
 
-The first file copies, and then every file says `Read-only file system`.
+While installing, the first file copies, and then every file says `Read-only file system`. `sudo dmesg` says `fat_free_clusters: deleting FAT entry beyond EOF`.
 
 ## Why
 
-The list of where each file's pieces are was damaged. Linux saw it while replacing a file, and locked the stick to protect it. `sudo dmesg` said `fat_free_clusters: deleting FAT entry beyond EOF`.
+A FAT32 stick keeps a list of where the pieces of each file are. Two copies of it. If the power goes off, or the PC freezes, while KolibriOS changes that list, it is left half done.
 
-What damaged it is not known. It could be a PC that was turned off while writing, or a bug in how KolibriOS writes. A test stick stayed clean after songs, screenshots and sudden power-offs.
+maddis-os made that more likely by writing too much: a sound report each time you played music, and all your settings and history from scratch after every change.
+
+**How we know:** on a test PC that wrote nonstop, we cut the power 14 times. Several cuts left the same kind of damage, with the same message: `FATs differ but appear to be intact`. It is the best match for the real stick, but nobody saw the moment it happened there.
 
 ## Solution
 
-1. Copy everything off the stick first.
-2. Unmount it, and repair the list with `sudo fsck.fat -a`. No files were lost.
-3. Install again.
+**Repair:** in Xubuntu, `bash ~/kolibri-maddi-os/xubuntu/check.sh repair`. It copies the stick first. Without `repair` it only looks.
 
-Use `restart` in maddis-os instead of the power button.
+**So it does not come back**, since v9.3:
+
+1. Settings and bookmarks always keep the same size, and are written over the old ones. The list does not change. See `over()` in `connector/host.c`.
+2. Nothing new means nothing gets written.
+3. The sound report stays in memory, unless something went wrong.
+4. `restart` stops the sound and waits before it restarts.
+
+**Proof:** 20 power cuts while writing the new way, and no damage at all.
+
+Screenshots, `beep` and `update` still make new files. Do not turn the PC off during those.
 
 If `dmesg` says `I/O error`, that is different. Then the stick itself may be dying.
 

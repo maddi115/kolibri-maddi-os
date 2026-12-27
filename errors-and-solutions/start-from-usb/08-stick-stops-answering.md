@@ -11,7 +11,7 @@ You play `music`, press X, and click the icon. It says `Looking for the USB stic
 
 **X closed the whole program.** Clicking the icon had to load it from the stick again. After a song that load failed, so it waited and then opened the small spare copy.
 
-Why the load failed is not proven. The most likely reason is a damaged file list on the stick. Linux found that damage the same evening, in the program files. See [the stick locks itself](../setup/06-stick-locks-itself.md).
+Why the load failed is not proven. The most likely reason is a damaged file list on the stick. Linux found that damage the same evening. See [the stick locks itself](../setup/06-stick-locks-itself.md).
 
 ## Solution
 

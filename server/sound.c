@@ -25,9 +25,10 @@ static int file(int op,u32 at,int n,void*buf,const char*path,int*count){
 static char base[64]; static char*in(const char*name,int up){            // up = next to the apps folder, not in it
   static char p[100]; int n=0; for(char*s=base;*s;)p[n++]=*s++; if(up)while(n&&p[n-1]!='/')n--; else p[n++]='/'; while(*name)p[n++]=*name++; p[n]=0; return p;
 }
-static void report(void){file(2,0,rn,rep,in("sound.txt",0),0);}
+// In memory. Only a problem goes on the stick, because the less we write, the less can go wrong when the power goes off.
+static void report(int bad){static u8 about[40];int n=0;if(file(5,0,0,about,"/tmp5/1/where",0)||bad)file(2,0,rn,rep,in("sound.txt",0),&n);if(!bad)file(2,0,rn,rep,"/tmp5/1/sound.txt",0);}
 static void end(int state,const char*line){
-  out(line);out("\n");report(); if(talk){int i=0;for(;line[i]&&i<119;i++)talk->line[i]=line[i];talk->line[i]=0;talk->state=state;} quit();
+  out(line);out("\n");report(state==4||params[0]!='s'); if(talk){int i=0;for(;line[i]&&i<119;i++)talk->line[i]=line[i];talk->line[i]=0;talk->state=state;} quit();
 }
 
 // ---- the driver ----
@@ -144,7 +145,7 @@ void main_(void){
   if(ask(1,0,0,info,sizeof info))end(4,"No NVIDIA monitor sound on this PC.");
   hex("sound part",info[0]);hex("picture part",info[1]);hex(" at",info[2]);hex(" at",info[3]); int real=info[1]!=0;
   if(real){int w=screen();if(w==1)end(4,"I don't know this graphics card yet.");if(w)end(4,"Couldn't find which cable your monitor is on.");}
-  report();                                                         // in case the next part freezes
+  report(0);                                                        // in case the next part freezes
   if(wake())end(4,"The sound part didn't wake up."); r=route(real); if(r)end(4,r==3?"The sound part doesn't see your monitor.":"The sound part answered in a way I don't know.");
   int wait=real&&fresh; hex("first time",wait);
   if(wait){                                                         // the first time, a monitor can miss it all. So: a silent practice round, then once more from the top
@@ -153,7 +154,7 @@ void main_(void){
   }
   quiet=wait?18:6; int extra=quiet*sizeof pcm;                       // one and a half seconds, or half a second
   for(int n=0;n<RING;n+=sizeof pcm){fill(song);put(pcm,sizeof pcm,n);} done_=RING;
-  int stuck=start(real); report(); if(stuck){stopit();end(4,"The sound is not moving.");}
+  int stuck=start(real); report(0); if(stuck){stopit();end(4,"The sound is not moving.");}
   if(talk)talk->state=2;
   u32 played=0,was=0; int over=now(),began=now(),total=(song?left+songat:576000)+extra;
   while(!(talk&&talk->quit)){                                       // keep filling the part that was already played
