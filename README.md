@@ -1,5 +1,9 @@
 # kolibri-maddi-os
 
+---DISCLAMIMER im planning to just rewrite the entire thing in x86 (my shell)then withing that making a directory run in wasm sandbox but i think people should really treat this os as a really really cheap server and it is great as is it just needs alot fixes to even get it running. i had trouble getting it run on my USB 8gb vs Qemu withing xubuntu. this os should incredibly meticulously crafted to keep close to x86 as much as possible i was thinking about porting over firefox but i just dont know if it will hurt the os going that direction idk... 
+i even had ideas of having barebones linux like xubuntu xfce running on kolibri a little tiny window perhapss? running under this instead of the other way around. idk if thats a good idea. im going to stop here.
+
+
 A tiny web-ready shell in AssemblyScript, running on [KolibriOS](https://kolibrios.org) x86 assembly.
 
 ![the chat in maddis-os](docs/chat.png)
