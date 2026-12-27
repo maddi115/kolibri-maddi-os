@@ -1,0 +1,320 @@
+--- a/drivers/ethernet/RTL8169.asm	2026-12-26 16:42:45.409240900 -0800
++++ b/drivers/ethernet/RTL8169.asm	2026-12-26 16:42:45.630090378 -0800
+@@ -196,7 +196,7 @@
+         DSB_FSbit               = 0x20000000
+         DSB_LSbit               = 0x10000000
+ 
+-        RX_BUF_SIZE             = 1514          ; Rx Buffer size
++        RX_BUF_SIZE             = 1536          ; Rx Buffer size
+ 
+ ; max supported gigabit ethernet frame size -- must be at least (dev->mtu+14+4)
+         MAX_ETH_FRAME_SIZE      = 1514
+@@ -878,6 +878,10 @@
+         or      eax, -1
+         ret
+        @@:
++        cmp     [ebx + device.mac_version], 40  ; 8168g, 8168h and 8168ep
++        jb      @f
++        call    leave_oob
++       @@:
+ 
+         ; Soft reset the chip
+         set_io  [ebx + device.io_addr], 0
+@@ -901,6 +905,9 @@
+         mov     al, CFG_9346_Unlock
+         out     dx, al
+ 
++        cmp     [ebx + device.mac_version], 40
++        jae     hw_start_8168g
++
+         set_io  [ebx + device.io_addr], REG_ChipCmd
+         mov     al, CMD_TxEnb or CMD_RxEnb
+         out     dx, al
+@@ -1001,6 +1008,265 @@
+         ret
+ 
+ 
++
++;***************************************************************************
++; 8168g, 8168h and 8168ep need more care than the older chips. After the
++; firmware or another OS has shut them down, a gate (RXDV) keeps every received
++; packet out, and the chip can still be in its low power "out of band" mode.
++; The order and the values are the ones Linux uses for these chips.
++;***************************************************************************
++
++        REG_ERIDR               = 0x70
++        REG_ERIAR               = 0x74
++        REG_OCPDR               = 0xB0
++        REG_DLLPR               = 0xD0
++        REG_MCU                 = 0xD3
++        REG_MISC                = 0xF0
++        REG_MISC_1              = 0xF2
++
++        MISC_RXDV_GATED         = 1 shl 19
++        MCU_NOW_IS_OOB          = 1 shl 7
++        MCU_LINK_LIST_RDY       = 1 shl 1
++
++macro   port reg {
++        mov     edx, [ebx + device.io_addr]
++        add     edx, reg
++}
++
++; Write to the extended registers. eax = value, ecx = byte mask and address
++align 4
++eri_write:
++        port    REG_ERIDR
++        out     dx, eax
++        lea     eax, [ecx + 0x80000000]
++        port    REG_ERIAR
++        out     dx, eax
++        push    ecx
++        mov     ecx, 10000
++  @@:
++        in      eax, dx
++        test    eax, eax
++        jns     @f
++        loop    @r
++  @@:
++        pop     ecx
++        ret
++
++; Read an extended register. ecx = address, returns eax
++align 4
++eri_read:
++        lea     eax, [ecx + 0xF000]
++        port    REG_ERIAR
++        out     dx, eax
++        push    ecx
++        mov     ecx, 10000
++  @@:
++        in      eax, dx
++        test    eax, eax
++        js      @f
++        loop    @r
++  @@:
++        pop     ecx
++        port    REG_ERIDR
++        in      eax, dx
++        ret
++
++; Change a chip register: value = (value and not esi) or edi. ecx = address
++align 4
++ocp_modify:
++        shl     ecx, 15
++        mov     eax, ecx
++        port    REG_OCPDR
++        out     dx, eax
++        in      eax, dx
++        movzx   eax, ax
++        not     esi
++        and     eax, esi
++        or      eax, edi
++        or      eax, ecx
++        or      eax, 0x80000000
++        out     dx, eax
++        ret
++
++macro   ERI     addr, mask, value {
++        mov     eax, value
++        mov     ecx, (mask shl 12) or addr
++        call    eri_write
++}
++macro   OCP     addr, clear, set {
++        mov     ecx, addr
++        mov     esi, clear
++        mov     edi, set
++        call    ocp_modify
++}
++
++align 4
++wait_link_list:
++        mov     ecx, 5
++  @@:
++        port    REG_MCU
++        in      al, dx
++        test    al, MCU_LINK_LIST_RDY
++        jnz     @f
++        udelay  1
++        loop    @r
++  @@:
++        ret
++
++; Before the reset: stop the chip and take it out of the low power mode
++align 4
++leave_oob:
++        push    esi edi
++        port    REG_MISC
++        in      eax, dx
++        mov     esi, eax
++        port    REG_MCU
++        in      al, dx
++        movzx   edi, al
++        DEBUGF  2,"MISC=%x MCU=%x before the start\n", esi, edi
++        port    REG_MISC
++        in      eax, dx
++        or      eax, MISC_RXDV_GATED
++        out     dx, eax
++        port    REG_ChipCmd
++        in      al, dx
++        and     al, not (CMD_TxEnb or CMD_RxEnb)
++        out     dx, al
++        udelay  1
++        port    REG_MCU
++        in      al, dx
++        and     al, not MCU_NOW_IS_OOB
++        out     dx, al
++        OCP     0xE8DE, 1 shl 14, 0
++        call    wait_link_list
++        OCP     0xE8DE, 0, 1 shl 15
++        call    wait_link_list
++        pop     edi esi
++        ret
++
++; After the reset, with the config registers unlocked. Continues hw_start
++align 4
++hw_start_8168g:
++        push    esi edi
++        port    REG_ETThReg
++        mov     al, 0x27
++        out     dx, al
++        port    REG_RxMaxSize
++        mov     ax, RxPacketMaxSize
++        out     dx, ax
++        port    REG_CPlusCmd
++        in      ax, dx
++        and     ax, (1 shl 13) or 3
++        out     dx, ax
++        port    0xE2                            ; no interrupt coalescing
++        xor     eax, eax
++        out     dx, ax
++
++        ERI     0xC8, 0xF, 0x00080002           ; FIFO sizes
++        ERI     0xE8, 0xF, 0x00100006
++        ERI     0xCC, 0x1, 0x38                 ; pause thresholds
++        ERI     0xD0, 0x1, 0x48
++        mov     ecx, 0xDC                       ; reset the packet filter
++        call    eri_read
++        mov     esi, eax
++        and     eax, not 1
++        mov     ecx, 0xF0DC
++        call    eri_write
++        mov     eax, esi
++        or      eax, 0x1D
++        mov     ecx, 0xF0DC
++        call    eri_write
++        ERI     0x5F0, 0x3, 0x4F87
++
++        port    REG_MISC                        ; open the gate
++        in      eax, dx
++        and     eax, not MISC_RXDV_GATED
++        out     dx, eax
++
++        ERI     0xC0, 0x3, 0
++        ERI     0xB8, 0x3, 0
++        port    REG_DLLPR
++        in      al, dx
++        and     al, 0x3F
++        out     dx, al
++        port    REG_MISC_1
++        in      al, dx
++        and     al, 0xBF
++        out     dx, al
++
++        cmp     [ebx + device.mac_version], 45  ; only for the 8168h
++        jb      @f
++        cmp     [ebx + device.mac_version], 46
++        ja      @f
++        OCP     0xE056, 0x00F0, 0x0070
++        OCP     0xE052, 0x6000, 0x8008
++        OCP     0xE0D6, 0x01FF, 0x017F
++        OCP     0xD420, 0x0FFF, 0x047F
++        OCP     0xE63E, 0xFFFF, 1
++        OCP     0xE63E, 0xFFFF, 0
++        OCP     0xC094, 0xFFFF, 0
++        OCP     0xC09E, 0xFFFF, 0
++  @@:
++
++        and     [ebx + device.cur_rx], 0
++        lea     eax, [ebx + device.tx_ring]
++        invoke  GetPhysAddr
++        mov     esi, eax
++        xor     eax, eax
++        port    REG_TxDescStartAddr + 4
++        out     dx, eax
++        mov     eax, esi
++        port    REG_TxDescStartAddr
++        out     dx, eax
++        lea     eax, [ebx + device.rx_ring]
++        invoke  GetPhysAddr
++        mov     esi, eax
++        xor     eax, eax
++        port    REG_RxDescStartAddr + 4
++        out     dx, eax
++        mov     eax, esi
++        port    REG_RxDescStartAddr
++        out     dx, eax
++
++        port    REG_Cfg9346
++        mov     al, CFG_9346_Lock
++        out     dx, al
++        udelay  1
++
++; Only now, with everything in place, switch it on
++        port    REG_ChipCmd
++        mov     al, CMD_TxEnb or CMD_RxEnb
++        out     dx, al
++        port    REG_TxConfig
++        mov     eax, (7 shl 8) or (3 shl 24) or (1 shl 7)
++        out     dx, eax
++        port    REG_MAR0
++        or      eax, -1
++        out     dx, eax
++        port    REG_MAR0 + 4
++        out     dx, eax
++        port    REG_RxConfig
++        mov     eax, (1 shl 15) or (1 shl 14) or (1 shl 11) or (7 shl 8) or RXM_AcceptBroadcast or RXM_AcceptMulticast or RXM_AcceptMyPhys
++        out     dx, eax
++
++        port    REG_IntrStatus
++        or      eax, -1
++        out     dx, ax
++        port    REG_IntrMask
++        mov     ax, intr_mask
++        out     dx, ax
++
++        port    REG_MISC
++        in      eax, dx
++        mov     esi, eax
++        port    REG_MCU
++        in      al, dx
++        movzx   edi, al
++        DEBUGF  2,"MISC=%x MCU=%x running\n", esi, edi
++        pop     edi esi
++        xor     eax, eax
++        ret
++
+ align 4
+ read_mac:
+ 
+@@ -1196,6 +1462,10 @@
+         and     ecx, 0x00001FFF
+         add     ecx, -4                         ; we don't need CRC
+         DEBUGF  1,"data length = %u\n", ecx
++        cmp     [ebx + device.packets_rx], 3
++        jae     @f
++        DEBUGF  2,"packet received, %u bytes\n", ecx
++  @@:
+         mov     eax, [esi + rx_desc.buf_soft_addr]
+         push    eax
+         mov     [eax + NET_BUFF.length], ecx
+@@ -1292,6 +1562,10 @@
+         jnz     .maybenext
+ 
+         push    ecx
++        cmp     [ebx + device.packets_tx], 3
++        ja      @f
++        DEBUGF  2,"packet sent\n"
++  @@:
+         DEBUGF  1,"Freeing up TX desc: %x\n", esi
+         invoke  NetFree, [esi + tx_desc.buf_soft_addr]
+         pop     ecx

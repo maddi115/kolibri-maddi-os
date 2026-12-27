@@ -1,0 +1,131 @@
+diff -ru a/trunk/blkdev/disk_cache.inc b/trunk/blkdev/disk_cache.inc
+--- a/trunk/blkdev/disk_cache.inc	2026-12-26 16:20:26.757956775 -0800
++++ b/trunk/blkdev/disk_cache.inc	2026-12-26 16:20:26.853561467 -0800
+@@ -1355,7 +1355,8 @@
+ ; esi = pointer to DISK structure
+ disk_free_cache:
+ ; The algorithm is straightforward.
+-        mov     eax, [esi+DISK.SysCache.pointer]
++        xor     eax, eax
++        xchg    eax, [esi+DISK.SysCache.pointer]
+         test    eax, eax
+         jz      .nothing
+         stdcall kernel_free, eax
+diff -ru a/trunk/core/apic.inc b/trunk/core/apic.inc
+--- a/trunk/core/apic.inc	2026-12-26 16:20:26.767956531 -0800
++++ b/trunk/core/apic.inc	2026-12-26 16:20:26.853660587 -0800
+@@ -144,6 +144,16 @@
+         out     0x23, al
+ 
+         call    pci_irq_fixup
++; First generation Ryzen sends PCIe interrupts to the old controller until this
++; bit is cleared. It is what the board's own ACPI method (NAPE) does.
++        stdcall pci_read32, 0, 0, 0
++        cmp     eax, 0x14501022
++        jne     .no_apic
++        stdcall pci_write32, 0, 0, 0xB8, 0x14300000
++        stdcall pci_read32, 0, 0, 0xBC
++        and     eax, not 0x10
++        stdcall pci_write32, 0, 0, 0xBC, eax
++        DEBUGF  1, "K : Ryzen PCIe interrupts are on\n"
+ .no_apic:
+         pop     ebx
+         ret
+diff -ru a/trunk/core/dll.inc b/trunk/core/dll.inc
+--- a/trunk/core/dll.inc	2026-12-26 16:20:26.768604559 -0800
++++ b/trunk/core/dll.inc	2026-12-26 16:20:26.853092296 -0800
+@@ -1128,8 +1128,10 @@
+         mov     [esi + DLLDESCR.bk], eax
+         mov     [eax + DLLDESCR.fd], esi
+ .dll_already_loaded:
+-        stdcall kernel_free, [fullname]
++; Take the reference first. kernel_free can switch to another task, and if that
++; task drops the last reference, the DLL is freed here and once more later.
+         inc     [esi + DLLDESCR.refcount]
++        stdcall kernel_free, [fullname]
+         push    esi
+         call    init_heap
+         pop     esi
+diff -ru a/trunk/core/heap.inc b/trunk/core/heap.inc
+--- a/trunk/core/heap.inc	2026-12-26 16:20:26.769081534 -0800
++++ b/trunk/core/heap.inc	2026-12-26 16:20:26.853357271 -0800
+@@ -524,10 +524,24 @@
+ 
+         mov     eax, [base]
+         call    md.find_used
++        test    esi, esi
++        jz      .fail
+ 
+         cmp     [esi + MEM_BLOCK.flags], MEM_BLOCK_USED
+         jne     .fail
+ 
++; Never let a stray second free take away the cache of a disk that is in use.
++; disk_free_cache clears the pointer before it comes here.
++        mov     ebx, [disk_list+DISK.Next]
++.next_disk:
++        cmp     ebx, disk_list
++        je      .not_disk
++        cmp     eax, [ebx+DISK.SysCache.pointer]
++        je      .is_disk
++        mov     ebx, [ebx+DISK.Next]
++        jmp     .next_disk
++.not_disk:
++
+         spin_unlock_irqrestore heap_mutex
+ 
+         mov     eax, [esi + MEM_BLOCK.base]
+@@ -537,6 +551,12 @@
+         stdcall free_kernel_space, [base]
+         pop     esi ebx
+         ret
++.is_disk:
++        spin_unlock_irqrestore heap_mutex
++        DEBUGF  1, "K : KEPT disk memory %x, second free from %x\n", [base], [ebp+4]
++        xor     eax, eax
++        pop     esi ebx
++        ret
+ .fail:
+         spin_unlock_irqrestore heap_mutex
+         xor     eax, eax
+diff -ru a/trunk/network/tcp_subr.inc b/trunk/network/tcp_subr.inc
+--- a/trunk/network/tcp_subr.inc	2026-12-26 16:20:26.783191654 -0800
++++ b/trunk/network/tcp_subr.inc	2026-12-26 17:14:38.936038260 -0800
+@@ -164,7 +164,14 @@
+         inc     [TCPS_conndrops]
+ 
+         mov     [eax + SOCKET.errorcode], ebx
+-        jmp     tcp_close
++
++; A program can still be waiting for this connection in tcp_connect, and it looks
++; at the socket when it wakes up. So only tell it what happened; the memory is
++; freed when the program closes the socket.
++        cmp     [eax + TCP_SOCKET.t_state], TCPS_SYN_SENT
++        jne     tcp_close
++        mov     [eax + TCP_SOCKET.t_state], TCPS_CLOSED
++        jmp     socket_is_disconnected
+ 
+ 
+ ;-----------------------------------------------------------------;
+diff -ru a/trunk/network/tcp_usreq.inc b/trunk/network/tcp_usreq.inc
+--- a/trunk/network/tcp_usreq.inc	2026-12-26 16:20:26.783318752 -0800
++++ b/trunk/network/tcp_usreq.inc	2026-12-26 17:14:38.936185241 -0800
+@@ -222,11 +222,19 @@
+   .timeout:
+         mov     eax, [esp+4]
+         mov     [eax + SOCKET.errorcode], ETIMEDOUT
++        mov     [eax + TCP_SOCKET.timer_connect], 0
+         and     [eax + SOCKET.state], not SS_ISCONNECTING
+         call    socket_notify
+         ret     4
+ 
+   .fail:
++        mov     ecx, [eax + TCP_SOCKET.timer_connect]           ; or it would go off later, when the socket may be gone
++        jecxz   @f
++        push    eax
++        stdcall cancel_timer_hs, ecx
++        pop     eax
++        mov     [eax + TCP_SOCKET.timer_connect], 0
++  @@:
+         mov     ebx, [eax + SOCKET.errorcode]
+         mov     [eax + SOCKET.errorcode], 0                     ; Clear the error, we only need to send it to the caller once
+         xor     eax, eax

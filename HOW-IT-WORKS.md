@@ -7,7 +7,7 @@ Short steps, plain words, nothing left out.
 - [What each file does](#what-each-file-does)
 - [What happens when you...](#what-happens-when-you)
 - [Who does what: KolibriOS or Xubuntu](#who-does-what-kolibrios-or-xubuntu)
-- [KolibriOS surprises, and how we got around them](#kolibrios-surprises-and-how-we-got-around-them)
+- [Errors and solutions](#errors-and-solutions)
 - [Build it, test it, add a command](#build-it-test-it-add-a-command)
 - [What's proven and what isn't](#whats-proven-and-what-isnt)
 
@@ -34,7 +34,8 @@ Short steps, plain words, nothing left out.
                         bin/maddis
                               |
                               v
-                KolibriOS, in a QEMU window on Xubuntu
+        KolibriOS, started from the USB stick,
+          or in a QEMU window on Xubuntu
 ```
 
 1. You write `app.ts`.
@@ -78,12 +79,19 @@ When the answer to `ask` arrives, the connector calls `feed` once per letter, th
 | `app/app.ts` | The menu, web reader, chat, settings and commands | change almost anything you can see |
 | `app/app.wasm` | The finished app | never by hand, the build makes it |
 | `connector/host.c` | Window, keys, mouse, clipboard, internet, split and full screen | add something only KolibriOS can do |
+| `connector/web.h` | https pages and the chat, when there is no Xubuntu | change what the AI is told, or add another one |
+| `connector/shot.h` | Screenshots: reads the screen and makes a PNG file | change where they go |
+| `connector/tls.c`, `tls_*.h`, `tls.sh` | The secure part: Mbed TLS from the KolibriOS source, with only what we need | almost never |
+| `connector/cacert.pem` | The list of who to trust, from Mozilla | once a year or so |
+| `kernel/` | KolibriOS with our fixes, and the network driver | almost never |
 | `connector/head.s`, `link.ld` | The first bytes of a KolibriOS program, and its layout in memory | almost never |
 | `server/hello.c` | The tiny web server | change the page it sends |
+| `server/starter.c` | Opens maddis-os when the PC starts from the stick | almost never |
 | `server/linux.c`, `speed.py` | The same server for Linux, and a test to compare them | measure network speed |
 | `web/template.html` | The browser connector | change the browser version |
 | `web/index.html` | The finished browser version, one file | never by hand, the build makes it |
-| `xubuntu/serve.py` | The helper: https, clipboard, song, chat, saving | add something your PC should do |
+| `xubuntu/serve.py` | The helper: https, clipboard, song, chat, saving, screenshots | add something your PC should do |
+| `xubuntu/stick.sh` | Gets the stick ready to start a PC | change how it starts |
 | `xubuntu/key.sh` | Saves your chat key on the stick | add another AI (with `serve.py`) |
 | `xubuntu/start.sh`, `open.sh` | Open the window and start the helper | change the window or its memory |
 | `bench/` | The speed test in the README | test another job |
@@ -97,13 +105,13 @@ In `server/hello.c`, the page's size is written by hand (`Content-Length: 212`).
 **...press a key**
 1. KolibriOS tells `host.c` which key moved.
 2. `host.c` turns it into a letter, always US English.
-3. F2, F3 and F11 are handled right there. Everything else goes to `key()` in the app.
+3. F2, F3, F11 and F12 are handled right there. Everything else goes to `key()` in the app.
 4. The app changes its screen with `put` and `style`.
 5. `host.c` draws the letters in the window.
 
 **...open a page**
 1. The app calls `ask(2, address)`.
-2. `host.c` sends the address to the helper on Xubuntu, because KolibriOS programs here can't do https.
+2. In the window, `host.c` sends the address to the helper on Xubuntu. From the stick, `web.h` opens the page itself: it checks who the site is, asks for the page, and takes out everything that isn't text.
 3. The helper checks it's a real website, gets it, and removes scripts and styles.
 4. The page comes back as plain HTML. The app reads it one letter at a time and turns it into rows of text and links.
 5. It looks for a search box and for sign in, sign out and create account links.
@@ -127,6 +135,10 @@ Your PC sees that same server as `localhost:8080`, because QEMU passes port 8080
 **...split the screen**
 There are two whole copies of the app, each with its own memory. That's why one side can't break the other's page. `host.c` sends your keys to the side with the bright line.
 
+**...press F12**
+
+KolibriOS tells `host.c` about F12 even when another program has the keyboard. `shot.h` reads every dot on the screen, squeezes it into a PNG file, and saves it under the first free number. It never replaces an old one.
+
 **...press F11**
 1. `host.c` works out how many letters fit (126 across and 47 down on a 1024 x 768 screen).
 2. It takes off the window frame and fills the screen.
@@ -145,6 +157,15 @@ There are two whole copies of the app, each with its own memory. That's why one 
 
 **How the chat is drawn:** the whole screen is put together on a sheet in memory first, then sent. Letters numbered 128 and up aren't letters. `host.c` draws them as thin lines, soft corners, dots and bars (see `shape()`). Only rows that changed are drawn again, so it doesn't flicker.
 
+**...start your PC from the stick**
+1. Your PC (UEFI) looks for `EFI/BOOT/BOOTX64.EFI` on the stick and runs it. This is KolibriOS's own loader.
+2. It loads the kernel and a small disk image from `EFI/KOLIBRIOS/`, sets the screen to 1024 x 768, and starts KolibriOS.
+3. KolibriOS starts its USB 3 driver and finds your keyboard, mouse and stick.
+4. Its startup list opens `starter`. That covers the screen, waits until the stick can be read, then opens `apps/maddis` and tells it where the stick is.
+5. maddis-os sees a name like `/usbhd0/1/apps`, so it knows there's no Xubuntu. It saves to the stick itself and doesn't ask the helper for anything.
+
+`stick.sh` takes all of this out of `kolibri.raw`, so the window and the stick use the same KolibriOS. The disk image is a changed copy. `kolibri.raw` isn't touched.
+
 **...start it with a song**
 1. The app loads your settings.
 2. If the song is on, it asks the helper once.
@@ -160,15 +181,15 @@ Xubuntu makes the sound, not KolibriOS.
 | Menu, terminal, split and full screen | Yes | |
 | Tiny web server, `speed`, `localhost` | Yes | |
 | Plain `http://` pages | Yes | |
-| `https://` pages, so nearly all websites | | Yes |
+| `https://` pages, so nearly all websites | From the stick, yes | In the window, yes |
 | Copy and paste inside KolibriOS | Yes | |
 | Copy and paste with Xubuntu | | Yes |
-| Chat | | Yes |
+| Chat | From the stick, yes | In the window, yes |
 | Startup song | | Yes |
-| Keeping settings and bookmarks after you close | | Yes |
+| Keeping settings and bookmarks after you close | From the stick, yes | In the window, yes |
 | Opening Firefox with Ctrl+O | | Yes |
 
-Why does saving need Xubuntu? QEMU runs with `-snapshot`, so nothing inside the window can change the stick. The helper saves two small files instead: `maddis.set` and `maddis.web`.
+Why does saving need Xubuntu in the window? QEMU runs with `-snapshot`, so nothing inside the window can change the stick. The helper saves two small files instead: `maddis.set` and `maddis.web`.
 
 **The helper's safety rules**
 - It only listens to this PC.
@@ -176,39 +197,11 @@ Why does saving need Xubuntu? QEMU runs with `-snapshot`, so nothing inside the 
 - It refuses files, this PC's own address, and home network addresses.
 - It only opens Firefox for `http://` and `https://` addresses.
 
-## KolibriOS surprises, and how we got around them
+## Errors and solutions
 
-**1. `accept` gives garbage when nobody is waiting**
-In the kernel's `socket.inc`, the "nobody is there" path writes its answer 8 bytes off. So the program sees a wrong number, and one of its registers is damaged.
-*Fix:* `hello.c` protects that register, and checks if a real visitor's address arrived.
+Every problem we hit, with the reason and the fix, is in [errors-and-solutions](errors-and-solutions/README.md).
 
-**2. Hanging up first can leak a connection**
-In `tcp_input.inc`, the other side's goodbye is only taken while the connection is fully open. If KolibriOS hung up first, the goodbye is dropped and the connection stays in memory for good. We hit this when KolibriOS visited itself about 235 times, which is two connections each time. After that, the network stopped.
-*Fix:* let the other side hang up first. The `speed` test sends all its pages down one connection.
-*To be fair:* 700 normal pages in a row from the helper were fine with and without the fix.
-
-**3. It can't visit its own network address**
-Traffic to its own address goes out the network card, where nobody answers.
-*Fix:* use `127.0.0.1`.
-
-**4. Ctrl+Shift changes the keyboard to Russian**
-*Fix:* `host.c` reads which key was pressed, not which letter KolibriOS thinks it is. So it's always US English.
-
-**5. Resizing a window waits for the wallpaper**
-If the wallpaper was never drawn, a resize waits forever. The normal desktop always draws one, so you won't see this. It only froze our small test system.
-
-**6. The title goes missing**
-If a program starts without a window frame, KolibriOS throws its title away.
-*Fix:* `host.c` sets the title again when it draws the window.
-
-**7. A 1024 wide screen is tight**
-Two sides of 61 letters only just fit. That's why a normal side is 61 letters wide.
-
-**8. The simple clock is slow**
-It ticks 100 times a second. A test shorter than that says 0 or 10 ms.
-*Fix:* `speed` asks for 3,000 pages, so the time is long enough to measure.
-
-**One bug of our own:** `update` stopped working when the program grew past 64 KB, because the download space in `host.c` was only that big. It's 400 KB now (`file_`). If the program ever gets bigger than that, `update` will say "no update found" again.
+The KolibriOS fixes are in `kernel/ryzen.patch` and `kernel/rtl8168h.patch` (the network driver, `kernel/RTL8169.SYS`). `kernel/KOLIBRI.KRN` is KolibriOS commit 28700117 with that patch, under the GPL (`kernel/COPYING.TXT`).
 
 ## Build it, test it, add a command
 
@@ -241,7 +234,7 @@ If maddis-os is open, type `update` in it to get the new one without closing the
 4. Build and install, type `update`, then type `hi`.
 
 **Add something only the system can do** (this is how `music` works)
-1. Pick a new number for `ask`. 1 to 18 are taken. The list is at the top of `app.ts`.
+1. Pick a new number for `ask`. 1 to 20 are taken. The list is at the top of `app.ts`.
 2. In `app.ts`, set `waiting` to it and call `ask`. Handle the answer in `done()`.
 3. In `host.c`, add it to `work()`.
 4. In `web/template.html`, do it there too, or let it say no.
@@ -261,12 +254,15 @@ The `speed` command inside maddis-os showed about 20,000 a second. That's Kolibr
 - KolibriOS and maddis-os run in the QEMU window from the USB stick
 - Firefox on that PC opened the page KolibriOS sent
 - v5.2: web pages, split screen, full screen, `localhost` inside, and the song
+- v6: the chat, with real MiniMax answers
+- v7.2: starting from the stick, with picture, keyboard, mouse, saving, and an address from the router. NetSurf opened an https page
+- v8: straight into full screen, Hacker News, web search, split screen, and a MiniMax chat that remembers, all from the stick
 
 **Tested only in a small KolibriOS built from source, with stand-in web pages and a stand-in chat**
 - Search boxes, sign-in links, bookmarks, history
 - The chat: long messages, code, errors, switching AIs, stopping
 
 **Not proven yet**
-- Real answers from MiniMax and Claude
+- Real answers from Claude
 - Opening the page from a phone
-- Starting the PC straight into KolibriOS, without Xubuntu
+- Screenshots on a real PC. They work on a test PC and in the Xubuntu window

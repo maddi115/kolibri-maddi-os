@@ -7,7 +7,8 @@
 // what: 1 list apps, 2 open web page, 3 update, 4 send a chat message (first letter: m MiniMax, c Claude), 5 save settings, 6 load settings,
 //       7 open in the real browser (only for Ctrl+O), 8 save bookmarks, 9 load bookmarks, 10 start the web server,
 //       11 split or unsplit the screen, 12 speed test, 13 stop the web server, 14 forget the chat,
-//       15 full screen on or off ("s" = we just started), 16 play the startup song ("s" again), 17 stop the song, 18 which AIs are ready
+//       15 full screen on or off ("s" = we just started), 16 play the startup song ("s" again), 17 stop the song, 18 which AIs are ready,
+//       19 what works right now, 20 restart the PC, 21 open NetSurf, a bigger browser. A problem number 8 means: not in the stick version yet
 // Letters 128 and up are drawn shapes: 128 line, 129 side line, 130-133 corners, 134 bar, 135 dot, 137 typing mark
 
 const LINE = 128, SIDE = 129, BAR = 134, DOT = 135, CARET = 137;
@@ -40,19 +41,19 @@ function choice(i: i32, s: string, more: string): void {   // one line you can p
 }
 
 // ---- settings, kept as a few letters: color, start screen, checklist ticks ----
-let color = 0, startShell = 0, startFull = 0, song = 1, got = 0, started = false;
+let color = 0, startShell = 0, startFull = 0, stickFull = 1, usb = false, song = 1, got = 0, started = false;
 const TICKS = 13; const tick = memory.data(16); const saved = memory.data(32);
 function save(): void {
   store<u8>(saved, <u8>(48 + color)); store<u8>(saved + 1, <u8>(48 + startShell));
   for (let i = 0; i < TICKS; i++) store<u8>(saved + 2 + i, load<u8>(tick + i) ? 49 : 48);
-  store<u8>(saved + 2 + TICKS, <u8>(48 + startFull)); store<u8>(saved + 3 + TICKS, <u8>(48 + song));
-  ask(5, saved, 4 + TICKS);
+  store<u8>(saved + 2 + TICKS, <u8>(48 + startFull)); store<u8>(saved + 3 + TICKS, <u8>(48 + song)); store<u8>(saved + 4 + TICKS, <u8>(48 + stickFull));
+  ask(5, saved, 5 + TICKS);
 }
 function did(i: i32): void { if (!load<u8>(tick + i)) { store<u8>(tick + i, 1); save(); } }
 function colorName(): string { return color == 0 ? "green" : color == 1 ? "amber" : color == 2 ? "white" : "blue"; }
 
 // ---- screens ----
-const MENUS = 12;
+const MENUS = 14;
 function draw(): void {
   if (mode == MENU) {
     style(32); clear(); style(4); banner(); style(0); put(10);
@@ -67,13 +68,15 @@ function draw(): void {
     choice(8, "Checklist", "what to try next");
     choice(9, "Settings", "color, song, full screen");
     choice(10, "Command line", "type commands");
-    choice(11, "Update", "open the newest maddis-os");
-    foot(9 + MENUS, " Up/Down pick   Enter open   F2 split   F11 full screen");
+    choice(11, "NetSurf", "a bigger browser, with pictures");
+    choice(12, "Screenshot", "F12 does it anytime, anywhere");
+    choice(13, "Update", "open the newest maddis-os");
+    foot(9 + MENUS, usb ? " Up/Down pick   Enter open   F2 split   F11 the desktop" : " Up/Down pick   Enter open   F2 split   F11 full screen");
   } else if (mode == SETTINGS) {
     top("Settings");
     choice(0, "Color", colorName());
     choice(1, "Start with", startShell ? "command line" : "menu");
-    choice(2, "Start in full screen", startFull ? "yes" : "no");
+    choice(2, "Start in full screen", (usb ? stickFull : startFull) ? "yes" : "no");
     choice(3, "Startup song", song ? "on" : "off");
     choice(4, "Clear the checklist", "");
     choice(5, "Back to menu", "");
@@ -148,9 +151,9 @@ function drawApp(): void {
   put(10); box(app == 1 ? "Message" : "Search", buf, len, true); put(10);
   if (app == 0) print(" Google blocks text readers, so the results come from\n DuckDuckGo. They show up right here.\n");
   else if (app == 4) print(" Results show up right here.\n");
-  else { print(" "); print(n); print(" can't be shown as text, so it isn't inside\n maddis-os yet. It's on the list for later.\n\n Want it anyway? Type, then press Ctrl+O for Firefox.\n"); }
-  put(10); style(3); print(msg == 1 ? " Opened in Firefox.\n" : msg == 2 ? " Couldn't open Firefox.\n" : msg == 5 ? " Press Ctrl+O if you want Firefox. Nothing opens by itself.\n" : "\n"); style(0);
-  foot(app == 0 ? 8 : app == 4 ? 7 : 10, inside ? " Enter search   Esc menu" : " Ctrl+O Firefox   Esc menu");
+  else { print(" "); print(n); print(" can't be shown as text, so it isn't inside\n maddis-os yet. It's on the list for later.\n\n Want it anyway? Type, then press Ctrl+O for "); print(usb ? "NetSurf.\n" : "Firefox.\n"); }
+  put(10); style(3); print(msg == 1 ? " Opened.\n" : msg == 2 ? " Couldn't open it.\n" : msg == 5 ? " Press Ctrl+O if you want the bigger browser. Nothing opens by itself.\n" : "\n"); style(0);
+  foot(app == 0 ? 8 : app == 4 ? 7 : 10, inside ? " Enter search   Esc menu" : usb ? " Ctrl+O NetSurf   Esc menu" : " Ctrl+O Firefox   Esc menu");
 }
 function outside(p: usize, n: i32): void { waiting = 7; ask(7, p, n); }
 function appKey(c: i32): void {
@@ -278,7 +281,7 @@ function attr(name: string, n: i32): i32 {        // finds name="..." in the tag
   }
   return -1;
 }
-let attrLen = 0;
+let attrLen = 0, resultEnd = false;
 function hostEnd(): i32 {                         // where the site name ends in our own address
   let i = 0; while (i < hereLen && load<u8>(here + i) != 58) i++;
   if (i + 3 > hereLen) return hereLen;
@@ -365,22 +368,25 @@ function endTag(): void {
   nameLen = 0; while (nameLen < tlen && load<u8>(tag + nameLen) > 32 && !(nameLen && load<u8>(tag + nameLen) == 47)) nameLen++;
   for (let i = 0; i < nameLen; i++) { const c = load<u8>(tag + i); if (c >= 65 && c <= 90) store<u8>(tag + i, c + 32); }
   if (skip) {
-    if ((skip == 1 && name("/script")) || (skip == 2 && name("/style")) || (skip == 3 && name("/svg")) || (skip == 4 && name("/template"))) skip = 0;
+    if ((skip == 1 && name("/script")) || (skip == 2 && name("/style")) || (skip == 3 && name("/svg")) || (skip == 4 && name("/template")) || (skip == 5 && name("/select"))) skip = 0;
     return;
   }
   const c = nameLen ? load<u8>(tag) : 0, d = nameLen > 1 ? load<u8>(tag + 1) : 0;
   if (name("script")) skip = 1; else if (name("style")) skip = 2;
   else if (name("svg")) { if (load<u8>(tag + tlen - 1) != 47) skip = 3; } else if (name("template")) skip = 4;
+  else if (name("select")) { flush(); skip = 5; }               // long lists to pick from can't be used here
   else if (name("form") || name("/form") || name("input") || name("textarea")) { if (name("form")) line(false); formTag(); }
   else if (name("title")) { if (!titleLen) inTitle = true; else skip = 0; } else if (name("/title")) inTitle = false;
   else if (name("a")) {
+    if (wlen && load<u16>(wmark + (wlen - 1) * 2)) flush();      // two links in a row: keep a space between them
     linkDone(); const h = attr("href", tlen);
     if (h >= 0) { const n = attrLen, news = starts(here, hereLen, "https://news.ycombinator.com");
       // on Hacker News, keep only the story and comment links, so the arrows jump from story to story
       if (!(news && (plain || starts(tag + h, n, "vote") || starts(tag + h, n, "user") || starts(tag + h, n, "hide") || starts(tag + h, n, "from")))) pendLen = fullUrl(tag + h, n); }
     plain = false;
   } else if (name("/a")) linkDone();
-  else if (name("span")) { const h = attr("class", tlen); if (h >= 0 && same(tag + h, attrLen, "age")) plain = true; }
+  else if (name("span")) { const h = attr("class", tlen); if (h >= 0 && same(tag + h, attrLen, "age")) plain = true; if (h >= 0 && same(tag + h, attrLen, "link-text")) resultEnd = true; }
+  else if (name("tr") && resultEnd) { resultEnd = false; line(true); }   // an empty line between search results
   else if (name("div") && voteArrow()) arrow = true;             // tiny upvote pictures shouldn't start a new line
   else if (name("/div") && arrow) arrow = false;
   else if (name("td") || name("th") || name("option") || name("button")) flush();
@@ -436,7 +442,7 @@ function drawPage(): void {
   else { style(2); print(hereLen ? " Ctrl+L types an address, or words to search the web\n" : "\n"); style(0); }
   style(2); print(" Accounts:"); style(0); let any = false;
   for (let i = 0; i < 3; i++) if (load<i32>(acct + i * 4)) { print("  "); style(focus == i + 2 ? 1 : 4); print(i == 0 ? "Sign in" : i == 1 ? "Sign out" : "Create account"); style(0); any = true; }
-  if (!any) { style(2); print(passwordBox ? "  sign-in form. Ctrl+O opens it in Firefox" : "  none on this page"); style(0); }
+  if (!any) { style(2); print(passwordBox ? (usb ? "  sign-in form. That needs a bigger browser" : "  sign-in form. Ctrl+O opens it in Firefox") : "  none on this page"); style(0); }
   put(10); rule();
   for (let r = 0; r < VIEW; r++) {
     put(10); if (scroll + r >= rows) continue;
@@ -449,7 +455,7 @@ function drawPage(): void {
   }
   put(10); rule(); put(10); style(2);
   if (typing > 1) { style(3); print(typing == 2 ? " Find: " : " Jump to link: "); show(typed, min(typedLen, 30)); put(95); style(2); print(fRow < 0 && typedLen ? "  not found" : typing == 2 ? "  Enter next  Esc stop" : "  Enter open  Esc stop"); }
-  else if (msg == 1) print(" Opened in Firefox."); else if (msg == 2) print(" Couldn't open Firefox."); else if (msg == 3) print(" Bookmarked."); else if (msg == 4) print(" Bookmark removed."); else if (msg == 5) print(" Signing in needs Firefox. Press Ctrl+O to open it there.");
+  else if (msg == 1) print(usb ? " Opened NetSurf." : " Opened in Firefox."); else if (msg == 2) print(usb ? " Couldn't open NetSurf." : " Couldn't open Firefox."); else if (msg == 3) print(" Bookmarked."); else if (msg == 4) print(" Bookmark removed."); else if (msg == 5) print(" Signing in needs Firefox. Press Ctrl+O to open it there.");
   else if (sel && !focus) { print(" Enter: "); const a = load<i32>(urlAt + sel * 4); show(urls + a, min(load<i32>(urlAt + sel * 4 + 4) - a, W - 9)); }
   else print(" ^L go to  ^F find  ^D bookmark  Left back  Esc menu");
   style(0);
@@ -574,7 +580,7 @@ const LOG = 24000, CMAX = 600, CL = 1600;         // letters kept, longest messa
 const chatLog = memory.data(24400), cbuf = memory.data(640), sheet = memory.data(8192), sheetInk = memory.data(8192);
 const cAt = memory.data(6400), cLen = memory.data(1600), cKind = memory.data(1600);   // each line: where it starts, how long, what it is
 let logLen = 0, clen = 0, chatWith = 0, picked = false, hasMini = false, hasClaude = false, reached = true, first2 = 0, fromMenu = false;
-let back2 = 0, cLines = 0, shown = 0, answerAt = 0, dots = 0, bad = false;
+let onStick = false, back2 = 0, cLines = 0, shown = 0, answerAt = 0, dots = 0, bad = false;
 // In the log each message starts with a mark: 1 you, 2 MiniMax, 3 Claude, 4 a problem, 5 a note
 function openChat(): void {
   fromMenu = mode == MENU; mode = CHAT; back2 = 0; hasMini = hasClaude = false; draw(); waiting = 18; ask(18, cbuf, 0);
@@ -601,7 +607,8 @@ function chatDone(problem: i32): void {
   while (logLen > answerAt + 1 && load<u8>(chatLog + logLen - 1) <= 32) logLen--;
   if (problem || logLen == answerAt + 1) {
     logLen = answerAt; addText(4, problem == 6 ? "Stopped." : problem == 7 ? "The chat only works in the KolibriOS version for now." :
-      problem ? "Can't reach the Xubuntu helper. Open maddis-os from its icon." : "No answer came back. Try again."); shown = logLen; if (problem == 2) reached = false;
+      problem == 8 ? "The chat needs the stick, but maddis-os is running from memory. Restart to try again." :
+      problem ? "Can't reach the Xubuntu helper. Open maddis-os from its icon." : "No answer came back. Try again."); shown = logLen; if (problem == 2 || problem == 8) reached = false;
   } else if (bad) { store<u8>(chatLog + answerAt, 4); shown = logLen; }
   else { reached = true; shown = answerAt + 1; }  // the answer types itself out, see step()
   draw();
@@ -678,7 +685,8 @@ function drawChat(): void {
   if (!cLines) {
     const m = 2 + rowsHere / 2 - 1;
     say((W - 13) / 2, m, "Ask anything.", 3);
-    if (!reached) say((W - 41) / 2, m + 2, "The Xubuntu helper isn't running right now", 2);
+    if (onStick) say((W - 44) / 2, m + 2, "The stick didn't open. Restart to try again.", 2);
+    else if (!reached) say((W - 41) / 2, m + 2, "The Xubuntu helper isn't running right now", 2);
     else if (!on) say((W - 48) / 2, m + 2, "Add a key once in Xubuntu: bash xubuntu/key.sh", 2);
     else say((W - 39) / 2, m + 2, "It remembers until you close maddis-os.", 2);
   }
@@ -731,11 +739,12 @@ export function feed(c: i32): void {              // one letter of what we asked
   else if (waiting == 4) chatFeed(c);
   else if (waiting == 18) { if (c == 109) hasMini = true; if (c == 99) hasClaude = true; }
   else if (waiting == 6) {
+    if (got == 0 && c == 117) { usb = true; return; }      // u = started from the USB stick
     if (got == 0 && c >= 48 && c < 52) color = c - 48; else if (got == 1) startShell = c == 49 ? 1 : 0;
     else if (got > 1 && got < 2 + TICKS) store<u8>(tick + got - 2, c == 49 ? 1 : 0);
-    else if (got == 2 + TICKS) startFull = c == 49 ? 1 : 0; else if (got == 3 + TICKS) song = c == 48 ? 0 : 1;
+    else if (got == 2 + TICKS) startFull = c == 49 ? 1 : 0; else if (got == 3 + TICKS) song = c == 48 ? 0 : 1; else if (got == 4 + TICKS) stickFull = c == 48 ? 0 : 1;
     got++;
-  } else if (waiting == 9) loadBook(c); else if (waiting != 7 && waiting != 10 && waiting < 15) put(c);
+  } else if (waiting == 9) loadBook(c); else if (waiting != 7 && waiting != 10 && waiting != 21 && (waiting < 15 || waiting == 19)) put(c);
 }
 let first = false;
 function playFirst(): void { if (!song) return; waiting = 16; first = true; store<u8>(saved, 115); ask(16, saved, 1); }   // "s": only once per window
@@ -754,13 +763,13 @@ export function done(problem: i32): void {        // everything has arrived, or 
   if (quiet && was == 9) { quiet = false; if (mode != SHELL && mode != PAGE) draw(); return; }
   if (was == 9) {                                 // settings and bookmarks are in: show the first screen
     if (startShell) openShell(); else draw();
-    if (!started) { started = true; if (startFull) { waiting = 15; first = true; store<u8>(saved, 115); ask(15, saved, 1); } else playFirst(); } return;
+    if (!started) { started = true; if (usb ? stickFull : startFull) { waiting = 15; first = true; store<u8>(saved, 115); ask(15, saved, 1); } else playFirst(); } return;
   }
   if (first) {                                    // and after it: full screen, then the song, without a word
     first = false; if (was == 15) { if (mode != SHELL) draw(); playFirst(); } return;
   }
   if (was == 4) { chatDone(problem); return; }
-  if (was == 18) { reached = !problem; if (!picked && !hasMini && hasClaude) chatWith = 1; if (first2) { const n = first2; first2 = 0; memory.copy(cbuf, buf + 4, n); clen = n; send(); } else draw(); return; }
+  if (was == 18) { reached = !problem; onStick = problem == 8; if (!picked && !hasMini && hasClaude) chatWith = 1; if (first2) { const n = first2; first2 = 0; memory.copy(cbuf, buf + 4, n); clen = n; send(); } else draw(); return; }
   if (was == 7) { msg = problem ? 2 : 1; if (mode != SHELL) { draw(); return; } }
   if (was == 10) {                                // the web server started: this side becomes its terminal
     if (mode != SHELL) openShell();
@@ -770,8 +779,11 @@ export function done(problem: i32): void {        // everything has arrived, or 
   if (was == 11) { if (problem) { pageReset(); hereLen = 0; mode = PAGE; titleLen = copy(title, "Split screen"); note("Split screen only works in the KolibriOS version."); draw(); return; } did(10); if (mode != SHELL) { draw(); return; } }
   if (was == 14) { draw(); return; }
   if (was == 12 && problem) print(problem == 6 ? "cancelled\n" : "the web server isn't on. type serve first\n");
+  if (was == 22) { if (mode == SHELL) print(problem ? "couldn't save it\n> " : "saved\n> "); return; }
+  if (was == 21 && problem && mode != SHELL) { pageReset(); hereLen = 0; mode = PAGE; titleLen = copy(title, "NetSurf"); note("NetSurf isn't in this KolibriOS."); draw(); return; }
+  if (was == 21 && mode == SHELL) print(problem ? "NetSurf isn't in this KolibriOS\n" : "opening NetSurf. the first time it downloads itself\n");
   if (was == 15) { if (problem) { if (mode == SHELL) print("full screen only works in the KolibriOS version\n"); } }
-  if (was == 16) print(problem == 7 ? "music only works in the KolibriOS version\n" : problem == 2 ? "can't reach the Xubuntu helper\n" : problem ? "no song yet. the README says how to add one\n" : "playing. type music stop to stop it\n");
+  if (was == 16) print(problem == 7 ? "music only works in the KolibriOS version\n" : problem == 2 ? "can't reach the Xubuntu helper\n" : problem == 8 ? "the song doesn't play from the stick yet\n" : problem ? "no song yet. the README says how to add one\n" : "playing. type music stop to stop it\n");
   if (was == 17) print(problem ? "nothing is playing\n" : "stopped\n");
   if (was == 13) print(problem ? "it wasn't on\n" : "web server is off\n");
   if (was == 2) {
@@ -780,6 +792,8 @@ export function done(problem: i32): void {        // everything has arrived, or 
       pageReset(); oops = true; titleLen = copy(title, "Something went wrong");
       if (!hereLen) { memory.copy(here, want, wantLen); hereLen = wantLen; }
       note(problem == 1 ? "Can't find that site, or there's no internet." : problem == 2 ? "Can't connect." : problem == 3 ? "The site sent back an error." :
+        problem == 8 ? "Secure sites (https) need the stick, but maddis-os is running\nfrom memory. Restart to try again." :
+        problem == 9 ? "That site can't prove who it is, so I won't open it.\nIf every site says this, check the date on this PC." :
         problem == 4 ? "That site needs https, and the Xubuntu helper isn't answering.\nOpen maddis-os from its Xubuntu icon." :
         problem == 6 ? "Cancelled." : "This only works in the KolibriOS version for now.");
     } else {
@@ -795,7 +809,7 @@ export function done(problem: i32): void {        // everything has arrived, or 
   if (mode != SHELL) { if (was == 3) { pageReset(); hereLen = 0; mode = PAGE; titleLen = copy(title, "Update"); note(problem ? "No update found." : "Opening it."); } draw(); return; }
   if (was == 3 && problem) print("no update found\n");
   if (was == 1 && problem) print("can't list your apps\n");
-  if (was == 7) print(problem ? "couldn't open Firefox\n" : "opened in Firefox\n");
+  if (was == 7) print(problem ? "couldn't open it\n" : "opened\n");
   print("> ");
 }
 let quiet = false;
@@ -818,11 +832,11 @@ function enter(): void {
     if (pick == 0) openType(); else if (pick == 1) openText("https://news.ycombinator.com/");
     else if (pick < 4) openApp(pick - 2); else if (pick == 4) openChat(); else if (pick == 5) go(BOOK); else if (pick == 6) { waiting = 11; ask(11, buf, 0); }
     else if (pick == 7) { waiting = 10; ask(10, buf, 0); } else if (pick == 8) go(LIST); else if (pick == 9) go(SETTINGS);
-    else if (pick == 10) openShell(); else { clear(); print("\n Looking for a new version..."); waiting = 3; ask(3, buf, 0); }
+    else if (pick == 10) openShell(); else if (pick == 11) { waiting = 21; ask(21, buf, 0); } else if (pick == 12) { waiting = 22; ask(22, buf, 0); } else { clear(); print("\n Looking for a new version..."); waiting = 3; ask(3, buf, 0); }
   } else if (mode == SETTINGS) {
     if (pick == 0) { color = (color + 1) % 4; style(16 + color); store<u8>(tick + 4, 1); save(); }
     else if (pick == 1) { startShell ^= 1; save(); }
-    else if (pick == 2) { startFull ^= 1; save(); } else if (pick == 3) { song ^= 1; save(); }
+    else if (pick == 2) { if (usb) stickFull ^= 1; else startFull ^= 1; save(); } else if (pick == 3) { song ^= 1; save(); }
     else if (pick == 4) { memory.fill(tick, 0, 16); store<u8>(tick, 1); save(); }
     else { go(MENU); return; }
     draw();
@@ -885,13 +899,17 @@ function shellKey(c: i32): void {
 }
 function run(): void {
   if (len == 0) return;
-  if (is("help")) print("menu  settings  checklist  bookmarks  hn\nget wikipedia.org  open a web page\nsearch cheap usb   search the web\nchat               talk to an AI\nask what is x86    one quick question\nserve  speed  stop the web server, its speed, turn it off\nsplit              two sides (F2). F3 is the other side\nfull               full screen (F11)\nmusic  music stop  the startup song\nls  add 2 3  about  hello  meow  clear  update\nEsc is the menu. Ctrl+C cancels or copies, Ctrl+V pastes.\n");
+  if (is("help")) print("menu  settings  checklist  bookmarks  hn\nget wikipedia.org  open a web page\nsearch cheap usb   search the web\nchat               talk to an AI\nask what is x86    one quick question\nserve  speed  stop the web server, its speed, turn it off\nsplit              two sides (F2). F3 is the other side\nfull               full screen or not (F11)\nnetsurf            a bigger browser\nscreenshot         a picture of the screen (F12)\nmusic  music stop  the startup song\nstatus  restart    what works, and start over\nls  add 2 3  about  hello  meow  clear  update\nEsc is the menu. Ctrl+C cancels or copies, Ctrl+V pastes.\n");
   else if (is("menu")) go(MENU); else if (is("settings")) go(SETTINGS); else if (is("checklist")) go(LIST);
   else if (is("hn")) openText("https://news.ycombinator.com/"); else if (is("google")) openApp(0); else if (is("chatgpt")) openApp(1); else if (is("claude")) openApp(2); else if (is("minimax")) { chatWith = 0; picked = true; openChat(); } else if (is("chat")) openChat();
   else if (is("bookmarks")) go(BOOK); else if (is("serve")) { waiting = 10; ask(10, buf, 0); }
   else if (is("speed")) { print("asking for 3000 pages...\n"); waiting = 12; ask(12, buf, 0); } else if (is("stop")) { waiting = 13; ask(13, buf, 0); }
-  else if (is("full")) { waiting = 15; ask(15, buf, 0); }
+  else if (is("screenshot")) { waiting = 22; ask(22, buf, 0); }
+  else if (is("netsurf")) { waiting = 21; ask(21, buf, 0); }
+  else if (is("full") || is("desktop")) { waiting = 15; ask(15, buf, 0); }
   else if (is("music")) { waiting = same(buf, len, "music stop") ? 17 : 16; ask(waiting, buf, 0); }
+  else if (is("status")) { waiting = 19; ask(19, buf, 0); }
+  else if (is("restart")) { print("restarting...\n"); waiting = 20; ask(20, buf, 0); }
   else if (is("split")) { waiting = 11; ask(11, buf, 0); }
   else if (is("get") || is("search")) { const n = is("get") ? 4 : 7; if (len > n) browse(buf + n, len - n); else print("try: get wikipedia.org\n"); }
   else if (is("ask")) { if (len > 4) first2 = len - 4; openChat(); }
@@ -910,6 +928,6 @@ function banner(): void {
   print("| |\\/| |/ _` |/ _` |/ _` | / __|_____ / _ \\/ __|\n");
   print("| |  | | (_| | (_| | (_| | \\__ \\_____| (_) \\__ \\\n");
   print("|_|  |_|\\__,_|\\__,_|\\__,_|_|___/      \\___/|___/\n");
-  style(0); print("\nv6: a tiny web-ready shell in AssemblyScript,\nrunning on KolibriOS x86 assembly.\n");
+  style(0); print("\nv8.1: a tiny web-ready shell in AssemblyScript,\nrunning on KolibriOS x86 assembly.\n");
 }
 export function start(): void { waiting = 6; ask(6, buf, 0); }

@@ -8,6 +8,7 @@
 # /ask    sends your chat message to MiniMax or Claude, with your key from keys.txt
 # /ai     says which of them has a key
 # /music  plays song.mp3 from the stick, or stops it
+# /shot   saves a screenshot in Pictures/maddis-os, when you press F12
 # /clip    shares copy and paste, only when you press Ctrl+C or Ctrl+V in maddis-os
 import atexit, html, http.client, http.server, json, ipaddress, os, re, shutil, signal, socket, subprocess, tempfile, unicodedata
 import urllib.error, urllib.parse, urllib.request
@@ -68,9 +69,9 @@ def page(url):
 
 CHAT = []  # this chat, forgotten when the window closes or you press Ctrl+N
 RULES = ('You are the chat inside maddis-os, a small text shell running on KolibriOS. Be friendly, clear and short: under 150 words unless asked for more. '
-    'Use plain ASCII letters and short paragraphs. No headings, bold, tables or links in brackets. Put code between lines of ```. '
-    'maddis-os commands, if they ask: menu, get ADDRESS, search WORDS, chat, serve, speed, stop, split (F2), full (F11), music, music stop, settings, update, help. '
-    'You cannot run commands or see the screen, so never claim that you did.')
+    'Use plain ASCII letters and short paragraphs. No headings, bold, tables or links in brackets. Put programs between lines of ```, but write maddis-os commands inside the sentence. '
+    'maddis-os commands, if they ask: menu, get ADDRESS, search WORDS, chat, serve, speed, stop, split (F2), full (F11), music, music stop, screenshot (F12), settings, update, help. '
+    'You cannot run commands or see the screen or files, so never claim that you did.')
 AIS = {'m': ('minimax', 'https://api.minimax.io/anthropic/v1/messages', 'MiniMax-M3'),
        'c': ('claude', 'https://api.anthropic.com/v1/messages', 'claude-haiku-5-5')}
 
@@ -149,6 +150,16 @@ def music(what):  # s = maddis-os just opened (once per window), p = play, x = s
 atexit.register(lambda: song and song.poll() is None and song.terminate())
 signal.signal(signal.SIGTERM, lambda *a: exit())  # the window closed: stop the song too
 
+def shot(data):  # F12: a picture of the KolibriOS screen. New name every time, so nothing gets replaced
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'): return b''
+    to = os.path.join(os.path.expanduser('~'), 'Pictures', 'maddis-os'); os.makedirs(to, exist_ok=True)
+    for n in range(1, 10000):
+        try:
+            with open(os.path.join(to, 'shot-%03d.png' % n), 'xb') as f: f.write(data)
+            return b'ok'
+        except FileExistsError: pass
+    return b''
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def ours(self):  # a web page in your browser can't fake both of these
         return self.headers.get('X-Maddis') == '1' and self.headers.get('Host') == '10.0.2.2'
@@ -168,9 +179,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply(body)
     def do_POST(self):
         size = int(self.headers.get('Content-Length') or 0)
-        if not self.ours() or self.path not in ('/clip', '/ask', '/page', '/save', '/open', '/books', '/new', '/music') or not 0 < size <= 4100: return self.reply(b'')
+        if not self.ours() or self.path not in ('/clip', '/ask', '/page', '/save', '/open', '/books', '/new', '/music', '/shot') or not 0 < size <= (40000000 if self.path == '/shot' else 4100): return self.reply(b'')
         if self.path == '/ask': return self.reply(ask(self.rfile.read(size)))
         if self.path == '/page': return self.reply(page(self.rfile.read(size).decode('ascii', 'replace')))
+        if self.path == '/shot':
+            try: return self.reply(shot(self.rfile.read(size)))
+            except OSError: return self.reply(b'')
         if self.path == '/music': return self.reply(music(self.rfile.read(size)))
         if self.path == '/new':
             self.rfile.read(size); CHAT.clear(); return self.reply(b'ok')

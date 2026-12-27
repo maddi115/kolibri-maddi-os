@@ -44,7 +44,7 @@ void w2c_env_put(struct w2c_env*e,u32 c){(void)e;if(c==10)nl();else if(c==8){if(
 void w2c_env_style(struct w2c_env*e,u32 n){(void)e;if(n<8)ink=n;else if(n>=16&&n<20)theme=n-16;else if(n==32)cursor=0;else if(n==33)cursor=1;}
 
 
-static int cancelled;
+static int cancelled,postn; static int shoot(void); static int later;
 void w2c_env_ask(struct w2c_env*e,u32 what,u32 p,u32 n){(void)e;want=what;if(n>4099)n=4099;memcpy(url,mem+p,n);url[n]=0;}
 
 // ---- highlighting with the mouse ----
@@ -129,10 +129,13 @@ static int file(int op,int n,void*buf,const char*path,int*count){
   struct finfo f={op,0,0,n,buf,0,path}; int r,b=(int)&f;
   __asm__ volatile("int $0x40":"=a"(r),"+b"(b):"a"(70):"ecx","edx","esi","edi","memory"); if(count)*count=b; return r;
 }
+// Where our files are. The starter program tells us when we run straight from the USB stick; then there's no Xubuntu to help.
+extern char params[]; static char base[64]="/hd1/1"; static int native,memory;
+static const char*in(const char*name){static char p[96];int n=0;for(const char*s=base;*s;)p[n++]=*s++;p[n++]='/';while(*name)p[n++]=*name++;p[n]=0;return p;}
 static void feed(const char*s){while(*s)w2c_app_feed(&app,(u8)*s++);}
 static u8 dir[32+304*32];
 static int list(void){
-  int n=0,r=file(1,32,dir,"/hd1/1",&n);
+  int n=0,r=file(1,32,dir,base,&n);
   if(r&&r!=6)return 2;
   for(int i=0;i<n&&i<32;i++){u8*d=dir+32+304*i;if((d[0]&8)||d[40]=='.')continue;feed((char*)d+40);feed(d[0]&16?"/\n":"\n");}
   return 0;
@@ -160,7 +163,7 @@ static int english(int k){                                        // physical ke
 }
 static void beat(void);
 static int stop(void){                                             // was Ctrl+C pressed while we wait?
-  for(int k;((k=sys(2,0,0,0,0,0))&255)==0;)if(english(k>>8)==3)cancelled=1; beat(); return cancelled;}
+  for(int k;((k=sys(2,0,0,0,0,0))&255)!=1;)if((k&255)==2){if(native)shoot();else later=1;}else if(english(k>>8)==3)cancelled=1; beat(); return cancelled;}
 static int asking,stepped;                                         // while an AI thinks, the dots keep moving
 static int recv_(int s,void*b,int n,int wait){                    // waits, but not forever
   for(int t=now(),spin=0;;){int r=net(7,s,(int)b,n,0x40);if(r>=0)return r; if(neterr!=6)return -1;   // 6 = nothing yet
@@ -195,18 +198,19 @@ static int lookup(const char*h,u8*ip){                            // name -> add
   }
   return 0;
 }
-static u8 file_[400000]; static int flen;
+static u8 file_[2000000]; static int flen;
 static bool same(const char*a,const char*b){for(;*b;a++,b++)if(*a!=*b&&(*a|32)!=*b)return 0;return 1;}
 // Reads a page. keep=1 stores it in file_, keep=0 gives it to the app. Returns a problem number, 0 = fine.
 // post, if given, is text to send. Only our own PC gets the X-Maddis line.
 static int get(const char*u,int keep,const char*post){
-  static char host[64],req[1024],num[8]; static u8 b[1024]; static char head[1025]; u8 ip[4]; int port=80,n=0,i=0;
+  static char host[64],req[1024],num[10]; static u8 b[1024]; static char head[1025]; u8 ip[4]; int port=80,n=0,i=0;
   if(same(u,"https://"))return 4; if(same(u,"http://"))u+=7;
   while(*u&&*u!='/'&&*u!=':'&&i<63)host[i++]=*u++; host[i]=0;
-  if(*u==':'){port=0;for(u++;*u>='0'&&*u<='9';u++)port=port*10+*u-'0';}
+  if(*u==':'){port=0;for(u++;*u>='0'&&*u<='9'&&port<99999;u++)port=port*10+*u-'0';} if(!port||port>65535)return 1;
+  if(native&&same(host,"10.0.2.2"))return 8;                        // no Xubuntu helper when we run from the stick
   if(!lookup(host,ip))return cancelled?6:1;
   int s=conn(1,ip,port); if(s==-1)return 2;
-  int pl=0; if(post)while(post[pl])pl++; for(int v=pl,j=6;j>=0;j--){num[j]=j<6?'0'+v%10:0;if(j<6)v/=10;}
+  int pl=postn; if(post&&!pl)while(post[pl])pl++; for(int v=pl,j=9;j>=0;j--){num[j]=j<9?'0'+v%10:0;if(j<9)v/=10;}
   const char*part[]={post?"POST ":"GET ",*u?u:"/"," HTTP/1.0\r\nHost: ",host,"\r\nUser-Agent: maddis-os\r\nConnection: close",keep&4?"\r\nX-Maddis: 1":"",post?"\r\nContent-Length: ":"",post?num:"","\r\n\r\n"};
   for(i=0;i<9;i++)for(const char*p=part[i];*p&&n<1023;)req[n++]=*p++;
   net(6,s,(int)req,n,0); if(post)for(int o=0,r;o<pl;o+=r)if((r=net(6,s,(int)post+o,pl-o,0))<=0)break;
@@ -260,17 +264,20 @@ static void paste(void){
   for(char*p=text;*p;p++)w2c_app_key(&app,*p<32&&*p>0?' ':*p);     // a pasted new line never presses Enter for you
   if(text[0])w2c_app_event(&app,6);
 }
+static void words(int v){char s[12];int i=11;s[11]=0;do s[--i]='0'+v%10;while(v/=10);feed(s+i);}
+#include "web.h"
+#include "shot.h"
 static int chat(void){                                              // your PC passes the message on to the AI
-  asking=1; int r=get(HOME "/ask",7,url); asking=0; if(!r){file_[flen<(int)sizeof file_-1?flen:(int)sizeof file_-1]=0;feed((char*)file_);} return r;
+  if(native)return nativechat(); asking=1; int r=get(HOME "/ask",7,url); asking=0; if(!r){file_[flen<(int)sizeof file_-1?flen:(int)sizeof file_-1]=0;feed((char*)file_);} return r;
 }
-static int ready(void){int r=get(HOME "/ai",5,0);if(!r){file_[flen]=0;feed((char*)file_);}return r;}   // which AIs have a key
+static int ready(void){if(native)return nativeready(); int r=get(HOME "/ai",5,0);if(!r){file_[flen]=0;feed((char*)file_);}return r;}   // which AIs have a key
 // ---- the tiny web server (server/hello.c), which keeps its log in memory we both can see ----
 struct log{int count,beat,quit;u8 ip[32][4];}; static volatile struct log*logs; static int logged;
 static void beat(void){if(logs)logs->beat++;}
 static int serve(void){
   if(!logs){logs=(void*)sys(68,22,(int)"maddis-serve",sizeof(struct log),5,0);if((u32)logs<4096){logs=0;return 2;}}
   logs->quit=0; int was=logs->beat; logs->beat=was+1;
-  struct __attribute__((packed)){u32 op,a;const char*arg;u32 c,d;u8 z;const char*path;}f={7,0,"quiet",0,0,0,"/hd1/1/hello"};
+  struct __attribute__((packed)){u32 op,a;const char*arg;u32 c,d;u8 z;const char*path;}f={7,0,"quiet",0,0,0,in("hello")};
   int r,b=(int)&f; __asm__ volatile("int $0x40":"=a"(r),"+b"(b):"a"(70):"ecx","edx","esi","edi","memory"); if(r<=0)return 2;
   logged=logs->count; sys(5,20,0,0,0,0); return 0;
 }
@@ -301,27 +308,26 @@ static int speed(void){                                            // 3000 pages
 }
 static int page(void){                                             // your PC does the https part and hands back the page
   if(mine(url)){feed("http://localhost:8080/\n");return local(0);}
+  if(native)return webpage(url);
   if(!same(url,"http://")&&!nohost){int r=get(HOME "/page",6,url);if(r!=2)return r;lost=now();}
   if(same(url,"https://"))return 4;
   feed(url);feed("\n"); return get(url,0,0);                       // plain http goes straight out from KolibriOS
 }
-static const char*const keepin[]={"/tmp0/1/maddis.set","/sys/maddis.set","/hd1/1/maddis.set"};
-static int load(void){
-  u8 b[40]; int n; for(int i=0;i<3;i++){n=0;int r=file(0,39,b,keepin[i],&n);if((!r||r==6)&&n>2&&n<40){b[n]=0;feed((char*)b);return 0;}} return 0;
+// Settings and bookmarks. In the window they're kept in memory and Xubuntu saves them. From the stick we save them ourselves.
+static const char*spot(int i,const char*name){                     // the places to look, in order
+  static char p[40]; if(native)return i?0:in(name); if(i==2)return in(name); if(i>2)return 0;
+  int n=0;for(const char*s=i?"/sys/":"/tmp0/1/";*s;)p[n++]=*s++;while(*name)p[n++]=*name++;p[n]=0;return p;
 }
-static const char*const bookin[]={"/tmp0/1/maddis.web","/sys/maddis.web","/hd1/1/maddis.web"};
-static int books_(void){
-  static u8 b[4100]; for(int i=0;i<3;i++){int n=0,r=file(0,4000,b,bookin[i],&n);if((!r||r==6)&&n>0&&n<=4000){b[n]=0;feed((char*)b);return 0;}} return 0;
+static int readkept(const char*name,int max){
+  static u8 b[4100]; const char*p; for(int i=0;(p=spot(i,name));i++){int n=0,r=file(0,max,b,p,&n);if((!r||r==6)&&n>0&&n<=max){b[n]=0;feed((char*)b);return 0;}} return 0;
 }
+static void keep_(const char*name){int n=0;while(url[n])n++; for(int i=0;i<2;i++){const char*p=spot(i,name);if(!p||!file(2,n,url,p,0))break;}}
+static int load(void){if(native)feed("u");return readkept("maddis.set",39);}
+static int books_(void){return readkept("maddis.web",4000);}
 static void savebooks(void){
-  if(!*url){url[0]='\n';url[1]=0;} int n=0;while(url[n])n++;
-  for(int i=0;i<2;i++)if(!file(2,n,url,bookin[i],0))break;
-  if(!nohost){cancelled=0;if(get(HOME "/books",5,url)==2)lost=now();}
+  if(!*url){url[0]='\n';url[1]=0;} keep_("maddis.web"); if(!nohost){cancelled=0;if(get(HOME "/books",5,url)==2)lost=now();}
 }
-static void save(void){
-  int n=0;while(url[n])n++; for(int i=0;i<2;i++)if(!file(2,n,url,keepin[i],0))break;
-  if(!nohost){cancelled=0;if(get(HOME "/save",5,url)==2)lost=now();}   // and on the stick, for next time
-}
+static void save(void){keep_("maddis.set"); if(!nohost){cancelled=0;if(get(HOME "/save",5,url)==2)lost=now();}}   // and on the stick, for next time
 static int update(void);
 static void splitto(int n){                                        // 1 = two sides, 0 = back to one
   if(n==split)return; split=n; if(!n)active=0;
@@ -335,18 +341,30 @@ static void other(void){                                           // the other 
 static int fullscreen(void){                                       // "s" is the setting, asked once when we open
   static int began; if(url[0]=='s'){if(began++||full)return 0;} full=!full; layout(); draw(); return 0;
 }
+static int netsurf(void){                                         // the bigger browser that comes with KolibriOS. It downloads itself the first time
+  if(full){url[0]=0;fullscreen();} static const char*const spots[]={"/sys/network/netsurf","/kolibrios/netsurf/netsurf"};
+  for(int i=0;i<2;i++)if(file(7,0,0,spots[i],0)>0)return 0; return 1;
+}
 static int music(int play){                                        // your PC makes the sound
   static int began; if(play&&url[0]=='s'&&began++)return 0;
   return get(HOME "/music",5,!play?"x":url[0]=='s'?"s":"p");
 }
-static int newchat(void){return get(HOME "/new",5,"x");}
+static int status(void){                                           // what works right now, in plain words
+  feed(memory?"started from: memory. the stick wouldn't open\n":native?"started from: the USB stick\n":"started from: a window on Xubuntu\n");
+  u32 ip=0; for(int d=1;d<8;d++){u32 x=sys(76,(1<<16)|(d<<8)|2,0,0,0,0);if(x&&x!=~0u){ip=x;break;}}
+  if((ip&0xFFFF)==0xFEA9)feed("internet:     no, the router didn't answer\n");     // KolibriOS made this one up itself
+  else if(ip){feed("internet:     yes, address ");for(int i=0;i<4;i++){words((ip>>(i*8))&255);feed(i<3?".":"\n");}} else feed("internet:     no address yet. is the cable in?\n");
+  feed("screen:       ");words(screenw()+1);feed(" x ");words(screenh()+1);feed("\n");
+  feed(memory?"saving:       only until you turn the PC off\n":native?"saving:       on the stick\n":"saving:       by Xubuntu\n"); if(native)feed(memory?"not yet here: https pages, chat, song\n":"not yet here: the song\n"); return 0;
+}
+static int newchat(void){if(native){talkn=0;memset(talk_,0,sizeof talk_);return 0;}return get(HOME "/new",5,"x");}
 static void work(void){                                            // do what the app asked for
   while(want){
     int w=want; want=0; cancelled=0;
     if(w==5){save();other();continue;}
     if(w==8){savebooks();other();continue;}
     if(split||cur==side)lines();
-    int r=w==1?list():w==2?page():w==4?chat():w==6?load():w==7?get(HOME "/open",5,url):w==9?books_():w==10?serve():w==11?(splitto(!split),0):w==12?speed():w==13?(logs?(logs->quit=1,logs=0,0):1):w==14?newchat():w==15?fullscreen():w==16?music(1):w==17?music(0):w==18?ready():update();
+    int r=w==1?list():w==2?page():w==4?chat():w==6?load():w==7?(native?netsurf():get(HOME "/open",5,url)):w==9?books_():w==10?serve():w==11?(splitto(!split),0):w==12?speed():w==13?(logs?(logs->quit=1,logs=0,0):1):w==14?newchat():w==15?fullscreen():w==22?shoot():w==16?music(1):w==17?music(0):w==18?ready():w==19?status():w==21?netsurf():w==20?sys(18,9,3,0,0,0):update();
     w2c_app_done(&app,r);
     if(w==10&&!r){                                                 // terminal on this side, the page on the other
       struct w2c_env*was=cur; splitto(1); cur=was==side?side+1:side; w2c_app_local(&app); work(); lines(); cur=was; bars();
@@ -354,21 +372,26 @@ static void work(void){                                            // do what th
   }
 }
 static int update(void){
+  if(native){const char*p=in("maddis");struct __attribute__((packed)){u32 op,a;const char*arg;u32 c,d;u8 z;const char*path;}f={7,0,base,0,0,0,p};
+    int r,b=(int)&f;__asm__ volatile("int $0x40":"=a"(r),"+b"(b):"a"(70):"ecx","edx","esi","edi","memory");if(r>0)quit();return 5;}
   if(get(HOME "/maddis",5,0)||flen<36||memcmp(file_,"MENUET01",8))return 5;
   const char*spots[]={"/tmp0/1/maddis","/sys/maddis"};
   for(int i=0;i<2;i++)if(!file(2,flen,file_,spots[i],0)&&file(7,0,0,spots[i],0)>0)quit();
   return 5;
 }
 void main_(void){
-  sys(68,11,0,0,0,0); sys(66,1,1,0,0,0); sys(40,0xC0000027,0,0,0,0);
+  if(params[0]=='/'){int i=0;for(;params[i]&&i<63;i++)base[i]=params[i];base[i]=0;memory=same(base,"/sys");native=memory||same(base,"/usbhd");}
+  sys(68,11,0,0,0,0); sys(66,1,1,0,0,0); sys(40,0xC0000027,0,0,0,0); sys(66,4,0x58,0,0,0);   // F12 reaches us from any program
+ 
   from=to=-1; cursor=1; cur->on=1; w2c_env_clear(0); wasm2c_app_instantiate(&app,cur); w2c_app_start(&app); work();
   for(;;){
     int busy=0; for(int i=0;i<=split;i++){cur=side+i;busy|=w2c_app_moving(&app);}   // is an answer typing itself out?
-    int e=sys(23,busy?3:logs?15:500,0,0,0,0); visits();
+    int e=sys(23,busy?3:logs||toasted?15:500,0,0,0,0); visits(); if(later){later=0;shoot();} untoast();
     if(busy&&now()-stepped>=3){stepped=now();for(int i=0;i<=split;i++){cur=side+i;w2c_app_step(&app);lines();}}
     cur=side+active;
     if(e==1)draw();
-    else if(e==2){int k; while(((k=sys(2,0,0,0,0,0))&255)==0){
+    else if(e==2){int k; while(((k=sys(2,0,0,0,0,0))&255)!=1){
+      if((k&255)==2){shoot();continue;}                             // the only key we asked for this way is F12
       k=english(k>>8); if(!k)continue;
       if(k==1002){splitto(!split);use(split);cur=side+active;continue;}
       if(k==1003){if(split){use(!active);cur=side+active;}continue;}

@@ -11,14 +11,56 @@ A tiny web-ready shell in AssemblyScript, running on [KolibriOS](https://kolibri
 - **Startup song**, if you add one
 - **The same app in a browser**: open `web/index.html`
 
+## What is what?
+
+maddis-os is an app. KolibriOS is the operating system under it.
+
+```
+Your PC
+  KolibriOS        the operating system: screen, keyboard, USB stick, internet
+    maddis-os      this project
+    NetSurf        a bigger browser, by other people
+    games          and other KolibriOS apps
+```
+
+All apps share the screen and the internet connection. Secure pages (`https`) are different: each app has to bring that part itself. maddis-os has its own since v8.
+
+Start your PC from the stick, and it opens straight into maddis-os, full screen. **F11** shows the KolibriOS desktop behind it.
+
+**F12** takes a screenshot, even in NetSurf. From the stick it goes in the `screenshots` folder on the stick. In the Xubuntu window it goes in `Pictures/maddis-os`.
+
 Want to know how it all works? Read **[HOW-IT-WORKS.md](HOW-IT-WORKS.md)**.
 
-## Install
+## Two ways to run it
 
-You need Xubuntu and KolibriOS on a USB stick named `KOLIBRI`.
+You need a USB stick named `KOLIBRI` with KolibriOS on it (`kolibri.raw`), formatted as FAT32. Put maddis-os on it once:
 
 ```bash
 bash install.sh
+```
+
+### 1. Start your PC from the stick (the main way)
+
+No Xubuntu, no Windows. Your PC runs KolibriOS and nothing else. Linux is only needed once, to get the stick ready:
+
+```bash
+bash xubuntu/stick.sh
+```
+
+It only adds files, checks your PC for problems, and tells you which key to tap. Then restart and pick the stick.
+
+- **Runs on a real PC:** Ryzen 5 1400, ASRock A320, Realtek 8168h network. Other PCs may need other fixes.
+- **Works:** the menu, terminal, split and full screen, the web server, `https://` pages, the chat, NetSurf, saving on the stick.
+- **Not yet:** the song. It still needs Xubuntu.
+- **Your key** stays in `keys.txt` on the stick. It only goes to the AI it belongs to, over https, after the site proved who it is. Anyone who has the stick can read it.
+- **Needs:** UEFI, Secure Boot off, "Above 4G Decoding" off, a network cable.
+- Type `status` to see what works, and `restart` to leave.
+
+### 2. In a window on Xubuntu (QEMU)
+
+Everything works here, and Xubuntu helps with the secure parts and the song.
+
+```bash
 bash xubuntu/open.sh
 ```
 
@@ -41,6 +83,7 @@ SONG="/path/to/your song.mp3" bash install.sh
 | Up / Down, Enter | move, open |
 | Left / Right | back, forward |
 | F11 | full screen on or off |
+| F12 | screenshot, from any program |
 | F2 | split the screen, or back to one |
 | F3, or click | use the other side |
 | Ctrl+L | type an address, or words to search |
@@ -75,5 +118,10 @@ Run it yourself: `bash bench/run.sh`
 ## Safety
 
 - After you type `serve`, other devices on your Wi-Fi may be able to open that one page on port 8080. `stop` turns it off.
+- Started from the stick, KolibriOS can reach the other drives in your PC, and nothing walls it off. maddis-os only writes to the stick. Unplug drives you can't lose.
 - The Xubuntu helper only listens to this PC, refuses private addresses, and never sees your passwords.
-- KolibriOS is GPL and isn't included here. Songs aren't either.
+- KolibriOS is GPL, and so is the https part (Mbed TLS, from the KolibriOS source). `connector/cacert.pem` is the list of trusted sites from Mozilla. Only its patched kernel and network driver are included, in `kernel/`. Songs aren't included.
+
+## Something went wrong?
+
+Look in [errors-and-solutions](errors-and-solutions/README.md). Every problem we hit is there, with the fix.

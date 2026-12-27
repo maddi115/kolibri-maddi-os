@@ -1,12 +1,14 @@
 #!/bin/bash
-# Puts maddis-os on the KOLIBRI USB stick. Deletes nothing. Safe to run again.
+# Puts maddis-os on the KOLIBRI USB stick. Deletes nothing of yours. Safe to run again.
 USB="${1:-/run/media/$USER/KOLIBRI}"; DIR="$(cd "$(dirname "$0")" && pwd)"; RAW="$USB/kolibri.raw"
 stop(){ echo "STOP: $1"; exit 1; }
 [ -f "$RAW" ] || stop "can't find KolibriOS at $USB. Plug in the stick and open it first."
 need=""; command -v mcopy >/dev/null || need="$need mtools"; command -v xclip >/dev/null || need="$need xclip"; command -v qemu-system-i386 >/dev/null || need="$need qemu-system-x86"
 for p in mpv ffplay mpg123 cvlc gst-play-1.0 none; do command -v $p >/dev/null && break; done; [ $p != none ] || need="$need mpg123"   # plays the startup song
 [ -z "$need" ] || sudo apt install -y $need || stop "couldn't install$need"
-mkdir -p "$USB/apps" && cp "$DIR/bin/maddis" "$DIR/bin/hello" "$USB/apps/" && cp "$DIR/xubuntu/start.sh" "$DIR/xubuntu/serve.py" "$USB/" || stop "couldn't copy to the stick"
+for E in "$DIR/errors-and-solutions" "$USB/errors-and-solutions"; do   # old numbers of pages that moved
+  for O in internet/{02-https-pages,03-own-address,04-accept-gives-garbage,05-connections-stay-in-memory,05-own-address,06-accept-gives-garbage,07-connections-stay-in-memory} kolibrios/{01-keyboard-turns-russian,02-resize-waits-forever,03-window-title-missing,04-split-screen-too-wide,05-clock-is-slow}; do rm -f "$E/$O.md"; done; done
+mkdir -p "$USB/apps" && cp "$DIR/bin/maddis" "$DIR/bin/hello" "$DIR/connector/cacert.pem" "$USB/apps/" && cp "$DIR/xubuntu/start.sh" "$DIR/xubuntu/serve.py" "$USB/" && cp -r "$DIR/errors-and-solutions" "$USB/" || stop "couldn't copy to the stick"
 # The startup song: SONG="/path/to/song.mp3" bash install.sh. It only goes on your stick, never on GitHub.
 if [ -n "$SONG" ]; then [ -f "$SONG" ] && cp "$SONG" "$USB/song.mp3" && echo "Startup song: $(basename "$SONG")" || echo "Couldn't find that song, so I left it out."; fi
 # KolibriOS keeps its settings in a small file inside kolibri.raw. Add maddis-os to startup and the desktop, once.
@@ -40,5 +42,6 @@ for F in "$D/maddis-os.desktop" "$HOME/.local/share/applications/maddis-os.deskt
   printf '[Desktop Entry]\nType=Application\nName=maddis-os\nComment=Open maddis-os in a window\nExec=bash "%s/xubuntu/open.sh"\nIcon=utilities-terminal\nTerminal=false\nCategories=System;\n' "$DIR" > "$F"; chmod +x "$F"
 done
 gio set -t string "$D/maddis-os.desktop" metadata::xfce-exe-checksum "$(sha256sum "$D/maddis-os.desktop" | cut -d' ' -f1)" 2>/dev/null
-sync; cmp -s "$DIR/bin/maddis" "$USB/apps/maddis" && echo "READY: maddis-os v6"
+sync; cmp -s "$DIR/bin/maddis" "$USB/apps/maddis" && echo "READY: maddis-os v8.1"
+[ -d "$USB/EFI/KOLIBRIOS" ] || echo "To start your PC from the stick: bash $DIR/xubuntu/stick.sh"
 [ -f "$USB/keys.txt" ] || echo "For the chat: bash $DIR/xubuntu/key.sh   (once, to add your key)"
