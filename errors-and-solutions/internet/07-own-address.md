@@ -1,6 +1,7 @@
 # KolibriOS can't visit its own network address
 
-**Now:** ↪️ Way around it
+**Now:** ↪️ Way around it  
+**How hard:** 🟢 Easy
 
 ## What you see
 

@@ -4,10 +4,11 @@
 
 ## Table of contents
 
-| | Problem | Now |
-|---|---|---|
-| 1 | ["can't find KolibriOS" or "can't find the KOLIBRI stick"](01-cant-find-kolibri.md) | ✅ Fixed |
-| 2 | ["Failed to open directory KOLIBRI: Permission denied"](02-permission-denied-popup.md) | ✅ Fixed |
-| 3 | ["no room inside KolibriOS"](03-no-room-inside-kolibrios.md) | ✅ Fixed |
-| 4 | [`update` says "no update found"](04-update-says-nothing-found.md) | ✅ Fixed |
-| 5 | [Reading the stick fails with error 11 (QEMU only)](05-qemu-stick-error-11.md) | ↪️ Way around it |
+| | Problem | How hard | Now |
+|---|---|---|---|
+| 1 | ["can't find KolibriOS" or "can't find the KOLIBRI stick"](01-cant-find-kolibri.md) | 🟢 Easy | ✅ Fixed |
+| 2 | ["Failed to open directory KOLIBRI: Permission denied"](02-permission-denied-popup.md) | 🟢 Easy | ✅ Fixed |
+| 3 | ["no room inside KolibriOS"](03-no-room-inside-kolibrios.md) | 🟡 Medium | ✅ Fixed |
+| 4 | [`update` says "no update found"](04-update-says-nothing-found.md) | 🟢 Easy | ✅ Fixed |
+| 5 | [Reading the stick fails with error 11 (QEMU only)](05-qemu-stick-error-11.md) | 🟡 Medium | ↪️ Way around it |
+| 6 | ["Read-only file system" while installing](06-stick-locks-itself.md) | 🟡 Medium | ↪️ Way around it |

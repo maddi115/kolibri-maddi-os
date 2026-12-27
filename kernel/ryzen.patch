@@ -46,6 +46,17 @@ diff -ru a/trunk/core/dll.inc b/trunk/core/dll.inc
          push    esi
          call    init_heap
          pop     esi
+diff -ru a/trunk/core/exports.inc b/trunk/core/exports.inc
+--- a/trunk/core/exports.inc	2026-12-26 16:20:26.768787686 -0800
++++ b/trunk/core/exports.inc	2026-12-26 19:20:17.196423212 -0800
+@@ -135,6 +135,7 @@
+           usb_normal_transfer_async, 'USBNormalTransferAsync', \
+           usb_control_async,     'USBControlTransferAsync', \
+           usb_get_param,         'USBGetParam',        \
++          usb_abort_pipe,        'USBAbortPipe',       \
+           usb_hc_func,           'USBHCFunc',          \
+ \
+ \         ; The intrakernel function of working with the file system.
 diff -ru a/trunk/core/heap.inc b/trunk/core/heap.inc
 --- a/trunk/core/heap.inc	2026-12-26 16:20:26.769081534 -0800
 +++ b/trunk/core/heap.inc	2026-12-26 16:20:26.853357271 -0800

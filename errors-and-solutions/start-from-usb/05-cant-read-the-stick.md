@@ -1,6 +1,7 @@
 # "Can't read the stick"
 
-**Now:** ↪️ Way around it
+**Now:** ↪️ Way around it  
+**How hard:** 🟡 Medium
 
 ## What you see
 

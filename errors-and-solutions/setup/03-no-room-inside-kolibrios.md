@@ -1,6 +1,7 @@
 # "no room inside KolibriOS"
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟡 Medium
 
 ## What you see
 

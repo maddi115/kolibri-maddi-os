@@ -1,6 +1,7 @@
 # Reading the stick fails with error 11 (QEMU only)
 
-**Now:** ↪️ Way around it
+**Now:** ↪️ Way around it  
+**How hard:** 🟡 Medium
 
 ## What you see
 
@@ -15,4 +16,4 @@ QEMU can lose a reply when KolibriOS answers very fast.
 Our tests use a slightly slowed USB driver. The real stick gets the normal driver.
 
 ---
-[Table of contents](README.md) | [All errors](../README.md)
+[Table of contents](README.md) | [All errors](../README.md) | [Next](06-stick-locks-itself.md)

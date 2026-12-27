@@ -1,6 +1,7 @@
 # Some secure sites fail, others work
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟡 Medium
 
 ## What you see
 

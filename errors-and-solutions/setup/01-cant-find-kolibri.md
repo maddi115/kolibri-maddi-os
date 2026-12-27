@@ -1,6 +1,7 @@
 # "can't find KolibriOS" or "can't find the KOLIBRI stick"
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

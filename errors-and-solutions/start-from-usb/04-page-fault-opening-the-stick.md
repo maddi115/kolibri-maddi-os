@@ -1,6 +1,7 @@
 # "Page fault" while it opens the stick
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🔴 Hard
 
 ## What you see
 

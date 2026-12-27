@@ -1,6 +1,7 @@
 # The startup song doesn't play from the stick
 
-**Now:** ❌ Not fixed yet
+**Now:** ✅ Fixed  
+**How hard:** 🔴 Hard
 
 ## What you see
 
@@ -8,16 +9,19 @@ maddis-os opens, but there is no song.
 
 ## Why
 
-Two things are missing:
+Three things were missing:
 
 1. In the Xubuntu window, Xubuntu plays the song. From the stick there is no Xubuntu.
-2. The KolibriOS sound driver does not list the sound chip on this PC (AMD `1022:1457`), so there may be no sound at all.
+2. The sound comes out of the monitor, through the NVIDIA card. The KolibriOS sound driver does not know that card.
+3. The card has to be told to send sound next to the picture. In Xubuntu, NVIDIA's own driver does that.
 
 ## Solution
 
-Still to do: add the chip to the KolibriOS sound driver, then play the song from maddis-os itself.
+Since v9, `server/sound.c` and a small driver, `monsound.sys`, do all three. Type `beep` to test it.
 
-Until then, the song plays in the Xubuntu window.
+The settings for the card come from nouveau, the open source driver in Linux.
+
+**Proof:** three beeps and the whole song, heard on the real monitor.
 
 ---
-[Table of contents](README.md) | [All errors](../README.md)
+[Table of contents](README.md) | [All errors](../README.md) | [Next](02-first-beeps-silent.md)

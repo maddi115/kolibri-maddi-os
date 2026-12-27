@@ -51,7 +51,10 @@ It only adds files, checks your PC for problems, and tells you which key to tap.
 
 - **Runs on a real PC:** Ryzen 5 1400, ASRock A320, Realtek 8168h network. Other PCs may need other fixes.
 - **Works:** the menu, terminal, split and full screen, the web server, `https://` pages, the chat, NetSurf, saving on the stick.
-- **Not yet:** the song. It still needs Xubuntu.
+- **Sound:** through an NVIDIA RTX 20 or 30 card to an HDMI monitor. Type `beep` to test it, `music` to play your song. By itself it only plays once, on the very first start. Settings can play it at the next start once more.
+- **X hides it.** The icon brings it back right away, with your chat. `quit` really closes it.
+- **It runs from memory.** The stick is read once, when the PC starts. If it stops answering later, maddis-os, the chat and the song keep working. Saving and screenshots do need the stick. `status` tells you how it is doing.
+- **Updates:** pick Update in the menu. It gets the newest version from GitHub.
 - **Your key** stays in `keys.txt` on the stick. It only goes to the AI it belongs to, over https, after the site proved who it is. Anyone who has the stick can read it.
 - **Needs:** UEFI, Secure Boot off, "Above 4G Decoding" off, a network cable.
 - Type `status` to see what works, and `restart` to leave.
@@ -120,7 +123,7 @@ Run it yourself: `bash bench/run.sh`
 - After you type `serve`, other devices on your Wi-Fi may be able to open that one page on port 8080. `stop` turns it off.
 - Started from the stick, KolibriOS can reach the other drives in your PC, and nothing walls it off. maddis-os only writes to the stick. Unplug drives you can't lose.
 - The Xubuntu helper only listens to this PC, refuses private addresses, and never sees your passwords.
-- KolibriOS is GPL, and so is the https part (Mbed TLS, from the KolibriOS source). `connector/cacert.pem` is the list of trusted sites from Mozilla. Only its patched kernel and network driver are included, in `kernel/`. Songs aren't included.
+- KolibriOS is GPL, and so are the sound driver and the https part (Mbed TLS, from the KolibriOS source). `connector/cacert.pem` is the list of trusted sites from Mozilla. Only its patched kernel and network driver are included, in `kernel/`. Songs aren't included.
 
 ## Something went wrong?
 

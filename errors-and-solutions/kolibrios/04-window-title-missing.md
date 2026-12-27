@@ -1,6 +1,7 @@
 # The window title goes missing
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

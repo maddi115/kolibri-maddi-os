@@ -1,6 +1,7 @@
 # maddis-os closes when a site refuses the connection
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🔴 Hard
 
 ## What you see
 

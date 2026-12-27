@@ -1,6 +1,7 @@
 # Split screen is wider than the screen
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

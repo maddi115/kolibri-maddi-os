@@ -1,6 +1,7 @@
 # I thought maddis-os was the whole system
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

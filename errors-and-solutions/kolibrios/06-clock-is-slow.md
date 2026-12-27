@@ -1,6 +1,7 @@
 # A speed test says 0 or 10 ms
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

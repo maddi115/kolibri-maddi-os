@@ -1,4 +1,5 @@
 // Screenshots. F12 saves a picture of the whole screen as a PNG file, from any program. host.c includes this.
+static int launch(const char*path,const char*arg);
 static u8*po; static u32 bitb; static int bitn;
 static void bits(u32 v,int n){bitb|=v<<bitn;bitn+=n;while(bitn>=8){*po++=bitb;bitb>>=8;bitn-=8;}}
 static u32 flip(u32 v,int n){u32 r=0;while(n--){r=r<<1|(v&1);v>>=1;}return r;}
@@ -36,8 +37,7 @@ static bool ontop(void){static u8 b[1024];sys(9,(int)b,-1,0,0,0);return sys(18,7
 static void toast(const char*s){
   int n=addto(note_,0,sizeof note_,s);
   if(!ontop()){static char arg[80];int m=addto(arg,0,80,"'");m=addto(arg,m,80,note_);addto(arg,m,80,"' -t");
-    struct __attribute__((packed)){u32 op,a;const char*arg;u32 c,d;u8 z;const char*path;}f={7,0,arg,0,0,0,"/sys/@notify"};int r,b=(int)&f;
-    __asm__ volatile("int $0x40":"=a"(r),"+b"(b):"a"(70):"ecx","edx","esi","edi","memory");return;}
+    launch("/sys/@notify",arg);return;}
   int all=split?W*16+12:W*8,x=left0+(all-n*8)/2,y=top0+H*16-40; box(x-14,y-8,n*8+28,32,accents[theme]); sys(4,(x<<16)+y,0x50000000|PAPER,(int)note_,n,accents[theme]); toasted=now()|1;
 }
 static void untoast(void){if(toasted&&now()-toasted>200){toasted=0;draw();}}

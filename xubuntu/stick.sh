@@ -23,6 +23,16 @@ mcopy -o -i "$T/k.img" "$T/a" ::SETTINGS/AUTORUN.DAT && mcopy -o -i "$T/k.img" "
 if [ "$DRIVER" != old ]; then
   mcopy -o -i "$T/k.img" "$DIR/kernel/RTL8169.SYS" ::DRIVERS/RTL8169.SYS && mcopy -n -i "$T/k.img" ::DRIVERS/RTL8169.SYS "$T/check3" && cmp -s "$DIR/kernel/RTL8169.SYS" "$T/check3" || stop "no room inside KolibriOS for the network driver. Nothing on the stick was changed."
 fi
+# The newest USB drivers, with a stick driver that resets the stick and tries again after a hiccup, see kernel/usbstor.patch.
+# They need our kernel. DRIVER=old or KERNEL=old keeps the ones from kolibri.raw.
+if [ "$DRIVER" != old ] && [ "$KERNEL" != old ]; then
+  for F in USBSTOR XHCI USBHID; do
+    for G in "" 3D/FREE3D04 3D/VIEW3DS 3D/GEARS DEMOS/UNVWATER DEMOS/FIREWORK; do   # if it's full, an old demo makes room
+      [ -z "$G" ] || mdel -i "$T/k.img" "::$G" 2>/dev/null; rm -f "$T/check4"
+      mcopy -o -i "$T/k.img" "$DIR/kernel/$F.SYS" "::DRIVERS/$F.SYS" 2>/dev/null && mcopy -n -i "$T/k.img" "::DRIVERS/$F.SYS" "$T/check4" 2>/dev/null && cmp -s "$DIR/kernel/$F.SYS" "$T/check4" && continue 2
+    done; stop "no room inside KolibriOS for the USB drivers. Nothing on the stick was changed."
+  done; echo "ok   newest USB drivers"
+fi
 # A spare copy of maddis-os goes inside KolibriOS too, so it opens even if the stick won't. Old demos make room if needed.
 room(){ mcopy -o -i "$T/k.img" "$DIR/bin/maddis.packed" ::MADDIS 2>/dev/null && mcopy -n -i "$T/k.img" ::MADDIS "$T/check2" 2>/dev/null && cmp -s "$DIR/bin/maddis.packed" "$T/check2"; }
 gone=""; for F in "" 3D/FREE3D04 3D/VIEW3DS 3D/HOUSE.3DS 3D/CROWNSCR 3D/3DWAV 3D/GEARS 3D/RAY DEMOS/UNVWATER DEMOS/FIREWORK DEMOS/TINYFRAC DEMOS/BUDHBROT DEMOS/MOVBACK DEMOS/TRANTEST DEMOS/PLASMA DEMOS/WEB DEMOS/TUBE GAMES/RFORCES GAMES/KOSILKA GAMES/SW GAMES/LINES GAMES/TANKS; do

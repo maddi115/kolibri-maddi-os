@@ -1,6 +1,7 @@
 # No keyboard, mouse or stick (XHCI BAR above 4G)
 
-**Now:** ↪️ Way around it
+**Now:** ↪️ Way around it  
+**How hard:** 🟢 Easy
 
 ## What you see
 

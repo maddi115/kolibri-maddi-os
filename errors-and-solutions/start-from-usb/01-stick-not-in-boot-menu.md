@@ -1,6 +1,7 @@
 # The stick isn't in the boot menu
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

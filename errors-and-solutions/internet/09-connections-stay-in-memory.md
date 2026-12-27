@@ -1,6 +1,7 @@
 # The network stops after many visits
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🔴 Hard
 
 ## What you see
 

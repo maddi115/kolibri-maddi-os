@@ -1,6 +1,7 @@
 # "Failed to open directory KOLIBRI: Permission denied"
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

@@ -1,6 +1,7 @@
 # It freezes at "Initialize system directory /sys"
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🔴 Hard
 
 ## What you see
 

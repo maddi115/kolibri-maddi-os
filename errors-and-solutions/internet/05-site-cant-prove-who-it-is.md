@@ -1,6 +1,7 @@
 # "That site can't prove who it is"
 
-**Now:** ↪️ Way around it
+**Now:** ↪️ Way around it  
+**How hard:** 🟢 Easy
 
 ## What you see
 

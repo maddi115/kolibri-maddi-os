@@ -1,6 +1,7 @@
 # Resizing the window freezes it
 
-**Now:** ↪️ Way around it
+**Now:** ↪️ Way around it  
+**How hard:** 🟡 Medium
 
 ## What you see
 

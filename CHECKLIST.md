@@ -1,11 +1,62 @@
 # Checklist
 
-## v8.1 (this version)
+## v9.3 (next)
+
+**Music**
+- [ ] `music` while it plays stops it. `music` again starts it
+- [ ] The message says how: `playing. type music again to stop it`
+- [ ] Music in the menu, so no typing is needed
+
+**Stick**
+- [ ] A command that only checks the stick's file list
+- [ ] If the damage comes back, find what causes it
+
+**After that**
+- [ ] `report` with a QR code, to copy text to a phone
+- [ ] The chat can read files on the stick after a yes, but never `keys.txt`
+- [ ] Play the mp3 directly
+
+## v9.2 (this version)
+
+- [x] X hides maddis-os. It keeps running, and the icon brings it back with the chat still there
+- [x] `quit` is the real goodbye. After that it opens again from memory
+- [x] The whole program is copied to memory when the PC starts, also the sound part
+- [x] The song is kept in memory while it plays, so it can play again without the stick
+- [x] Tested with the stick pulled out: open, chat and song still work
+- [x] The real error number is on the screen, in `status` and in the waiting screen
+- [x] X and the icon 10 times on the real PC, with the chat still there
+- [x] `music` three times on the real PC
+- [x] Repaired the damaged file list on the stick
+- [ ] Find out what damaged it
+
+## v9.1
+
+- [x] The USB stick driver resets the stick and tries again after an error. Over 3,700 errors made on purpose, all recovered
+- [x] Newest USB drivers from KolibriOS
+- [x] If the stick is gone, maddis-os keeps looking and switches back
+- [x] The menu takes the keyboard right away, also while the song plays
+- [x] The song plays once ever, then only with `music`
+- [x] The monitor gets time to wake up before the first sound
+- [x] The icon goes to maddis-os if it is already open
+- [x] Close and reopen on the real PC. But not after a whole song, see v9.2
+
+Next: `report` with a QR code, chat that can read files, playing mp3 directly
+
+## v9
+
+- [x] A sound driver for NVIDIA monitor sound, and a `beep` command to test it
+- [x] Beeps and the song play on a test PC, with a pretend sound card
+- [x] `update` gets the newest version from GitHub, and checks every byte before it changes anything
+- [x] Hear the beeps on the real monitor
+- [x] The song from the stick
+- [ ] `update` from the real GitHub
+
+## v8.1
 
 - [x] F12 saves a screenshot, from any program
 - [x] Search results: no long list of countries, and a gap between results
 - [x] Links next to each other don't stick together
-- [ ] Try F12 on the real PC
+- [ ] F12 on the real PC
 
 ## v8
 

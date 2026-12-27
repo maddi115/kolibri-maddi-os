@@ -83,6 +83,10 @@ When the answer to `ask` arrives, the connector calls `feed` once per letter, th
 | `connector/shot.h` | Screenshots: reads the screen and makes a PNG file | change where they go |
 | `connector/tls.c`, `tls_*.h`, `tls.sh` | The secure part: Mbed TLS from the KolibriOS source, with only what we need | almost never |
 | `connector/cacert.pem` | The list of who to trust, from Mozilla | once a year or so |
+| `connector/sound.h` | Starts the sound program, and gets updates | change where updates come from |
+| `server/sound.c` | Plays the beeps and the song, and tells the graphics card to send sound to the monitor | make it work on another card |
+| `sound/monsound.asm` | The small driver it needs | almost never |
+| `pack.py` | Puts the programs in `bin/update.pack` for `update` | add a program to updates |
 | `kernel/` | KolibriOS with our fixes, and the network driver | almost never |
 | `connector/head.s`, `link.ld` | The first bytes of a KolibriOS program, and its layout in memory | almost never |
 | `server/hello.c` | The tiny web server | change the page it sends |
@@ -135,6 +139,19 @@ Your PC sees that same server as `localhost:8080`, because QEMU passes port 8080
 **...split the screen**
 There are two whole copies of the app, each with its own memory. That's why one side can't break the other's page. `host.c` sends your keys to the side with the bright line.
 
+**...type `beep` (from the stick)**
+
+1. `sound.c` opens the driver, `monsound.sys`. The driver finds the NVIDIA card and keeps half a megabyte of memory for sound.
+2. It looks at which cable the monitor is on, and tells the card: this is HDMI, leave room for sound, a monitor that takes stereo is there.
+3. It finds the way out to the monitor, and points the card at our memory. The card reads it around and around, and `sound.c` keeps filling the part that was just played.
+4. What it saw goes in `apps/sound.txt`. If you hear nothing, that file says how far it got.
+
+`music` does the same with `song.pcm`, a plain copy of your mp3 that `install.sh` makes. It plays by itself only once, on the very first start. While it plays, a copy is kept in memory, so the next time it does not need the stick.
+
+**...type `update` (from the stick)**
+
+It downloads `bin/update.pack` from GitHub over https. If the version is newer and every byte is right, it saves the programs on the stick, reads them back, and opens the new one. The old one stays as `apps/maddis.old`. KolibriOS itself is not updated this way. That still needs `stick.sh`.
+
 **...press F12**
 
 KolibriOS tells `host.c` about F12 even when another program has the keyboard. `shot.h` reads every dot on the screen, squeezes it into a PNG file, and saves it under the first free number. It never replaces an old one.
@@ -148,7 +165,7 @@ KolibriOS tells `host.c` about F12 even when another program has the keyboard. `
 1. The app shows your message and three moving dots, and sends the message to the helper.
 2. The helper adds the chat so far and your key, and asks MiniMax or Claude over https.
 3. The answer comes back as text, and types itself out. Press any key to see it all at once.
-4. The chat is forgotten when the window closes, or when you press Ctrl+N.
+4. The chat is forgotten when maddis-os closes for real (`quit`), or when you press Ctrl+N.
 
 - Your keys are in `keys.txt` on the stick, saved by `xubuntu/key.sh`. It's plain text, so anyone with your stick could read it.
 - The AI can only talk. It can't run commands, open files or see your screen.
@@ -161,10 +178,18 @@ KolibriOS tells `host.c` about F12 even when another program has the keyboard. `
 1. Your PC (UEFI) looks for `EFI/BOOT/BOOTX64.EFI` on the stick and runs it. This is KolibriOS's own loader.
 2. It loads the kernel and a small disk image from `EFI/KOLIBRIOS/`, sets the screen to 1024 x 768, and starts KolibriOS.
 3. KolibriOS starts its USB 3 driver and finds your keyboard, mouse and stick.
-4. Its startup list opens `starter`. That covers the screen, waits until the stick can be read, then opens `apps/maddis` and tells it where the stick is.
+4. Its startup list opens `starter`. That covers the screen, waits until the stick can be read, and copies the whole program into memory, on a disk of its own called `/tmp5/1`. Then it opens maddis-os from there and tells it where the stick is.
 5. maddis-os sees a name like `/usbhd0/1/apps`, so it knows there's no Xubuntu. It saves to the stick itself and doesn't ask the helper for anything.
 
 `stick.sh` takes all of this out of `kolibri.raw`, so the window and the stick use the same KolibriOS. The disk image is a changed copy. `kolibri.raw` isn't touched.
+
+**...press X, and click the icon**
+1. From the stick, X only hides the window. maddis-os keeps running, and so does the song.
+2. The icon runs `starter`. It sees that maddis-os is still there and shows it again. Nothing is loaded.
+3. If you typed `quit`, it really closes. The icon then opens the copy in memory. That takes less than a tenth of a second, and the stick isn't needed.
+4. Turning the PC off empties the memory. The next start reads the stick once more.
+
+Settings and bookmarks are saved twice: in memory and on the stick. In the Xubuntu window, X still closes it.
 
 **...start it with a song**
 1. The app loads your settings.
@@ -185,7 +210,7 @@ Xubuntu makes the sound, not KolibriOS.
 | Copy and paste inside KolibriOS | Yes | |
 | Copy and paste with Xubuntu | | Yes |
 | Chat | From the stick, yes | In the window, yes |
-| Startup song | | Yes |
+| Startup song | From the stick, yes | In the window, yes |
 | Keeping settings and bookmarks after you close | From the stick, yes | In the window, yes |
 | Opening Firefox with Ctrl+O | | Yes |
 
@@ -201,7 +226,7 @@ Why does saving need Xubuntu in the window? QEMU runs with `-snapshot`, so nothi
 
 Every problem we hit, with the reason and the fix, is in [errors-and-solutions](errors-and-solutions/README.md).
 
-The KolibriOS fixes are in `kernel/ryzen.patch` and `kernel/rtl8168h.patch` (the network driver, `kernel/RTL8169.SYS`). `kernel/KOLIBRI.KRN` is KolibriOS commit 28700117 with that patch, under the GPL (`kernel/COPYING.TXT`).
+The KolibriOS fixes are in `kernel/ryzen.patch`, `kernel/usbstor.patch` (the USB stick driver) and `kernel/rtl8168h.patch` (the network driver, `kernel/RTL8169.SYS`). `kernel/KOLIBRI.KRN` is KolibriOS commit 28700117 with that patch, under the GPL (`kernel/COPYING.TXT`).
 
 ## Build it, test it, add a command
 
@@ -234,7 +259,7 @@ If maddis-os is open, type `update` in it to get the new one without closing the
 4. Build and install, type `update`, then type `hi`.
 
 **Add something only the system can do** (this is how `music` works)
-1. Pick a new number for `ask`. 1 to 20 are taken. The list is at the top of `app.ts`.
+1. Pick a new number for `ask`. 1 to 25 are taken. The list is at the top of `app.ts`.
 2. In `app.ts`, set `waiting` to it and call `ask`. Handle the answer in `done()`.
 3. In `host.c`, add it to `work()`.
 4. In `web/template.html`, do it there too, or let it say no.
@@ -256,6 +281,8 @@ The `speed` command inside maddis-os showed about 20,000 a second. That's Kolibr
 - v5.2: web pages, split screen, full screen, `localhost` inside, and the song
 - v6: the chat, with real MiniMax answers
 - v7.2: starting from the stick, with picture, keyboard, mouse, saving, and an address from the router. NetSurf opened an https page
+- v9: beeps and the song through the monitor, from the stick
+- v9.2: X and the icon 10 times, with the chat still there
 - v8: straight into full screen, Hacker News, web search, split screen, and a MiniMax chat that remembers, all from the stick
 
 **Tested only in a small KolibriOS built from source, with stand-in web pages and a stand-in chat**
@@ -263,6 +290,7 @@ The `speed` command inside maddis-os showed about 20,000 a second. That's Kolibr
 - The chat: long messages, code, errors, switching AIs, stopping
 
 **Not proven yet**
+- What damaged the file list on the stick
 - Real answers from Claude
 - Opening the page from a phone
 - Screenshots on a real PC. They work on a test PC and in the Xubuntu window

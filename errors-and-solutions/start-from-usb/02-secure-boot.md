@@ -1,6 +1,7 @@
 # Secure Boot is on
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

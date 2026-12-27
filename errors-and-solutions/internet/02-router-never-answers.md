@@ -1,6 +1,7 @@
 # No internet: the router never answers
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🔴 Hard
 
 ## What you see
 

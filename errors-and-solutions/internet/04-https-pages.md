@@ -1,6 +1,7 @@
 # Google, Hacker News and the chat won't open from the stick
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🔴 Hard
 
 ## What you see
 

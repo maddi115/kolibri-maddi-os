@@ -1,0 +1,655 @@
+diff -ru a/drivers/peimport.inc b/drivers/peimport.inc
+--- a/drivers/peimport.inc	2026-12-26 19:57:01.466584233 -0800
++++ b/drivers/peimport.inc	2026-12-26 19:57:01.467959939 -0800
+@@ -1,182 +1,183 @@
+-
+-; Macroinstructions for making import section
+-; Based on import32.inc from FASM, with small modifications
+-; and list of actual kernel exports.
+-
+-macro library [name,string]
+- { common
+-    import.data:
+-   forward
+-    local _label
+-    if defined name#.redundant
+-     if ~ name#.redundant
+-      dd 0,0,0,RVA _label,RVA name#.address
+-     end if
+-    end if
+-    name#.referred = 1
+-   common
+-    dd 0,0,0,0,0
+-   forward
+-    if defined name#.redundant
+-     if ~ name#.redundant
+-      _label db string,0
+-     end if
+-    end if }
+-
+-macro import name,[label]
+- { common
+-    rb (- rva $) and 3
+-    if defined name#.referred
+-     name#.address:
+-   forward
+-     if used label
+-       local _label
+-       label dd RVA _label
+-       label#._pe_import = 1
+-     end if
+-   common
+-     if $ > name#.address
+-      name#.redundant = 0
+-      dw 0
+-     else
+-      name#.redundant = 1
+-     end if
+-   forward
+-     if used label
+-     _label dw 0
+-            db `label
+-     end if
+-   common
+-     db 0
+-    end if }
+-
+-align 4
+-data import
+-library core,'core.dll'
+-import core,\
+-              RegService,\
+-              GetService,\
+-              ServiceHandler,\
+-              AttachIntHandler,\
+-              GetIntHandler,\
+-              FpuSave,\
+-              FpuRestore,\
+-              ReservePortArea,\
+-              Boot_Log,\
+-\
+-              FsRead32Sys,\
+-              FsRead32App,\
+-              FsRead64Sys,\
+-              FsRead64App,\
+-\
+-              FsWrite32Sys,\
+-              FsWrite32App,\
+-              FsWrite64Sys,\
+-              FsWrite64App,\
+-\
+-              FsAdd,\
+-\
+-              DiskSync,\
+-\
+-              MutexInit,\
+-              MutexLock,\
+-              MutexUnlock,\
+-\
+-              PciApi,\
+-              PciRead32,\
+-              PciRead16,\
+-              PciRead8,\
+-              PciWrite8,\
+-              PciWrite16,\
+-              PciWrite32,\
+-\
+-              AllocPage,\
+-              AllocPages,\
+-              FreePage,\
+-              MapPage,\
+-              MapSpace,\
+-              MapIoMem,\
+-              GetPgAddr,\
+-              GetPhysAddr,\
+-              CommitPages,\
+-              ReleasePages,\
+-\
+-              AllocKernelSpace,\
+-              FreeKernelSpace,\
+-              KernelAlloc,\
+-              KernelFree,\
+-              UserAlloc,\
+-              UserFree,\
+-              Kmalloc,\
+-              Kfree,\
+-              CreateRingBuffer,\
+-              AllocDMA24,\
+-\
+-              GetPid,\
+-              CreateThread,\
+-              CreateObject,\
+-              DestroyObject,\
+-              CreateEvent,\
+-              RaiseEvent,\
+-              WaitEvent,\
+-              WaitEventTimeout,\
+-              DestroyEvent,\
+-              ClearEvent,\
+-\
+-              LoadCursor,\
+-              SelectHwCursor,\
+-              SetHwCursor,\
+-              HwCursorRestore,\
+-              HwCursorCreate,\
+-\
+-              SysMsgBoardStr,\
+-              SysMsgBoard,\
+-              GetCurrentTask,\
+-              LoadFile,\
+-              SendEvent,\
+-              SetMouseData,\
+-              SetKeyboardData,\
+-              RegKeyboard,\
+-              DelKeyboard,\
+-              Sleep,\
+-              Delay,\
+-              GetTimerTicks,\
+-\
+-              strncat,\
+-              strncpy,\
+-              strncmp,\
+-              strnlen,\
+-              strchr,\
+-              strrchr,\
+-\
+-              LFBAddress,\
+-              GetDisplay,\
+-              SetScreen,\
+-\
+-              RegUSBDriver,\
+-              USBOpenPipe,\
+-              USBNormalTransferAsync,\
+-              USBControlTransferAsync,\
+-              USBGetParam,\
+-              USBHCFunc,\
+-\
+-              DiskAdd,\
+-              DiskMediaChanged,\
+-              DiskDel,\
+-\
+-              TimerHS,\
+-              CancelTimerHS,\
+-\
+-              NetRegDev,\
+-              NetUnRegDev,\
+-              NetPtrToNum,\
+-              NetLinkChanged,\
+-              EthInput,\
+-              NetAlloc,\
+-              NetFree,\
+-\
+-              GetPCIList, \
+-\
+-              FS_Service
+-
+-end data
++
++; Macroinstructions for making import section
++; Based on import32.inc from FASM, with small modifications
++; and list of actual kernel exports.
++
++macro library [name,string]
++ { common
++    import.data:
++   forward
++    local _label
++    if defined name#.redundant
++     if ~ name#.redundant
++      dd 0,0,0,RVA _label,RVA name#.address
++     end if
++    end if
++    name#.referred = 1
++   common
++    dd 0,0,0,0,0
++   forward
++    if defined name#.redundant
++     if ~ name#.redundant
++      _label db string,0
++     end if
++    end if }
++
++macro import name,[label]
++ { common
++    rb (- rva $) and 3
++    if defined name#.referred
++     name#.address:
++   forward
++     if used label
++       local _label
++       label dd RVA _label
++       label#._pe_import = 1
++     end if
++   common
++     if $ > name#.address
++      name#.redundant = 0
++      dw 0
++     else
++      name#.redundant = 1
++     end if
++   forward
++     if used label
++     _label dw 0
++            db `label
++     end if
++   common
++     db 0
++    end if }
++
++align 4
++data import
++library core,'core.dll'
++import core,\
++              RegService,\
++              GetService,\
++              ServiceHandler,\
++              AttachIntHandler,\
++              GetIntHandler,\
++              FpuSave,\
++              FpuRestore,\
++              ReservePortArea,\
++              Boot_Log,\
++\
++              FsRead32Sys,\
++              FsRead32App,\
++              FsRead64Sys,\
++              FsRead64App,\
++\
++              FsWrite32Sys,\
++              FsWrite32App,\
++              FsWrite64Sys,\
++              FsWrite64App,\
++\
++              FsAdd,\
++\
++              DiskSync,\
++\
++              MutexInit,\
++              MutexLock,\
++              MutexUnlock,\
++\
++              PciApi,\
++              PciRead32,\
++              PciRead16,\
++              PciRead8,\
++              PciWrite8,\
++              PciWrite16,\
++              PciWrite32,\
++\
++              AllocPage,\
++              AllocPages,\
++              FreePage,\
++              MapPage,\
++              MapSpace,\
++              MapIoMem,\
++              GetPgAddr,\
++              GetPhysAddr,\
++              CommitPages,\
++              ReleasePages,\
++\
++              AllocKernelSpace,\
++              FreeKernelSpace,\
++              KernelAlloc,\
++              KernelFree,\
++              UserAlloc,\
++              UserFree,\
++              Kmalloc,\
++              Kfree,\
++              CreateRingBuffer,\
++              AllocDMA24,\
++\
++              GetPid,\
++              CreateThread,\
++              CreateObject,\
++              DestroyObject,\
++              CreateEvent,\
++              RaiseEvent,\
++              WaitEvent,\
++              WaitEventTimeout,\
++              DestroyEvent,\
++              ClearEvent,\
++\
++              LoadCursor,\
++              SelectHwCursor,\
++              SetHwCursor,\
++              HwCursorRestore,\
++              HwCursorCreate,\
++\
++              SysMsgBoardStr,\
++              SysMsgBoard,\
++              GetCurrentTask,\
++              LoadFile,\
++              SendEvent,\
++              SetMouseData,\
++              SetKeyboardData,\
++              RegKeyboard,\
++              DelKeyboard,\
++              Sleep,\
++              Delay,\
++              GetTimerTicks,\
++\
++              strncat,\
++              strncpy,\
++              strncmp,\
++              strnlen,\
++              strchr,\
++              strrchr,\
++\
++              LFBAddress,\
++              GetDisplay,\
++              SetScreen,\
++\
++              RegUSBDriver,\
++              USBOpenPipe,\
++              USBNormalTransferAsync,\
++              USBControlTransferAsync,\
++              USBGetParam,\
++              USBAbortPipe,\
++              USBHCFunc,\
++\
++              DiskAdd,\
++              DiskMediaChanged,\
++              DiskDel,\
++\
++              TimerHS,\
++              CancelTimerHS,\
++\
++              NetRegDev,\
++              NetUnRegDev,\
++              NetPtrToNum,\
++              NetLinkChanged,\
++              EthInput,\
++              NetAlloc,\
++              NetFree,\
++\
++              GetPCIList, \
++\
++              FS_Service
++
++end data
+diff -ru a/drivers/usb/usbstor.asm b/drivers/usb/usbstor.asm
+--- a/drivers/usb/usbstor.asm	2026-12-26 19:57:01.463613698 -0800
++++ b/drivers/usb/usbstor.asm	2026-12-26 20:04:07.584343466 -0800
+@@ -185,6 +185,12 @@
+ DeviceDisconnected      db      ?
+ Status                  command_status_wrapper
+ Sense                   sense_data
++; data for the recovery after an error
++ClearRequest            rb      8       ; CLEAR_FEATURE(ENDPOINT_HALT)
++OutAddress              dd      ?       ; must be followed by InAddress
++InAddress               dd      ?
++OutHalted               db      ?       ; must be followed by InHalted
++InHalted                db      ?
+ ends
+ 
+ ; Information about one logical device.
+@@ -477,12 +483,13 @@
+ .length         dd      ?
+ .calldata       dd      ?
+ end virtual
+-        cmp     [.status], 0
+-        jnz     .error
+-; todo: reset pipes
++; A device that is gone can't be recovered. Any other error: some devices refuse
++; the reset, but clearing the endpoints can still bring them back.
++        cmp     [.status], 16
++        jz      .error
+         push    ebx esi
+         mov     esi, [.calldata+8]
+-        call    request_stage1
++        call    recovery_next
+         pop     esi ebx
+         test    eax, eax
+         jz      .error
+@@ -492,6 +499,60 @@
+         jmp     request_callback1.common_error
+ endp
+ 
++; Called when an endpoint has been cleared, successfully or not.
++proc recovery_callback2
++virtual at esp
++                dd      ?       ; return address
++.pipe           dd      ?
++.status         dd      ?
++.buffer         dd      ?
++.length         dd      ?
++.calldata       dd      ?
++end virtual
++        jmp     recovery_callback1
++endp
++
++; Next step after the reset. An endpoint that reported an error is halted on both
++; sides. The controller driver has already restarted its side from DATA0; the
++; device must do the same, or it will throw away everything that follows.
++; When both endpoints are fine, starts the current request again.
++; in: esi -> usb_device_data. out: eax = 0 on error.
++proc recovery_next
++        xor     ecx, ecx
++        cmp     [esi+usb_device_data.OutHalted], cl
++        jnz     .clear
++        inc     ecx
++        cmp     [esi+usb_device_data.InHalted], ch
++        jnz     .clear
++        call    request_stage1
++        ret
++.clear:
++        mov     [esi+usb_device_data.OutHalted+ecx], 0
++        lea     edx, [esi+usb_device_data.ClearRequest]
++        mov     dword [edx], 0x00000102 ; CLEAR_FEATURE to an endpoint, ENDPOINT_HALT
++        mov     eax, [esi+usb_device_data.OutAddress+ecx*4]
++        mov     [edx+4], eax            ; wIndex = the endpoint, wLength = 0
++        DEBUGF 1,'K : usbstor: clearing endpoint %x\n',eax
++        xor     eax, eax
++        invoke  USBControlTransferAsync, [esi+usb_device_data.ConfigPipe], edx, eax, eax, recovery_callback2, esi, eax
++        ret
++endp
++
++; Remembers which endpoint has to be cleared.
++; in: eax = status, ecx -> usb_device_data, edx = pipe.
++proc note_halt
++        cmp     eax, 16                 ; closed or cancelled: nothing is halted
++        jae     .nothing
++        cmp     edx, [ecx+usb_device_data.InPipe]
++        jz      .in
++        mov     [ecx+usb_device_data.OutHalted], 1
++.nothing:
++        ret
++.in:
++        mov     [ecx+usb_device_data.InHalted], 1
++        ret
++endp
++
+ ; Called when the first stage of request is completed,
+ ; either successfully or not.
+ proc request_callback1
+@@ -524,26 +585,24 @@
+         invoke  USBNormalTransferAsync, [ecx+usb_device_data.InPipe], [edx+request_queue_item.Buffer], [ecx+usb_device_data.Command.Length], request_callback2, ecx, 0
+         test    eax, eax
+         jz      .error
+-; 6. The status stage goes to the same direction, enqueue it now.
+-        mov     ecx, [.calldata]
+-        jmp     ..enqueue_status
++        ret     20
+ .nothing:
+         ret     20
+ .error:
+ ; Error.
+ ; 7. Print debug message and complete the request as failed.
++        mov     edx, [.pipe]
++        call    note_halt
+         DEBUGF 1,'K : error %d after %d bytes in request stage\n',eax,[.length+24h]
+-; If device is disconnected and data stage is enqueued, do nothing;
+-; data stage callback will do everything.
+-        cmp     eax, 16
+-        jnz     .common_error
++; If data stage is enqueued, do nothing, whatever the error was: the callback of
++; the data stage is going to be called anyway, and it will do everything.
++; Completing the request here too would complete it twice.
+         cmp     [ecx+usb_device_data.Command.Flags], 0
+         js      .common_error
+         cmp     [ecx+usb_device_data.Command.Length], 0
+         jz      .common_error
+         ret     20
+ .common_error:
+-; TODO: add recovery after STALL
+         mov     ecx, [.calldata]
+         mov     [ecx+usb_device_data.Status.Status], CSW_STATUS_FATAL
+         push    ebx esi
+@@ -584,10 +643,11 @@
+ ; 2. Test for error.
+         test    eax, eax
+         jnz     .error
++; No error here, but the command itself could have failed, see request_callback1.
++        mov     edx, [ecx+usb_device_data.RequestsQueue+request_queue_item.Next]
++        cmp     [edx+request_queue_item.Stage], 1
++        jz      .error
+ ; No error.
+-; If the previous stage was in same direction, do nothing; status request is already enqueued.
+-        cmp     [ecx+usb_device_data.Command.Flags], 0
+-        js      .nothing
+ ..request_get_status:
+ ; 3. Increment the stage.
+         mov     edx, [ecx+usb_device_data.RequestsQueue+request_queue_item.Next]
+@@ -603,11 +663,12 @@
+ .error:
+ ; Error.
+ ; 5. Print debug message and complete the request as failed.
++        mov     edx, [.pipe]
++        test    eax, eax
++        jz      @f
++        call    note_halt
++@@:
+         DEBUGF 1,'K : error %d after %d bytes in data stage\n',eax,[.length+24h]
+-; If device is disconnected and data stage is enqueued, do nothing;
+-; status stage callback will do everything.
+-        cmp     [ecx+usb_device_data.Command.Flags], 0
+-        js      .nothing
+         jmp     request_callback1.common_error
+ endp
+ 
+@@ -689,7 +750,9 @@
+         mov     byte [esi+usb_device_data.Sense], 0
+         jmp     .complete
+ .transfer_error:
+-; TODO: add recovery after STALL
++        mov     ecx, [.calldata]
++        mov     edx, [.pipe]
++        call    note_halt
+         DEBUGF 1,'K : error %d after %d bytes in status stage\n',eax,[.length+24h]
+         jmp     request_callback1.common_error
+ endp
+@@ -1129,6 +1192,8 @@
+         mov     dword [ebx+usb_device_data.ConfigRequest+4], eax
+         mov     [ebx+usb_device_data.Status.Status], al
+         mov     [ebx+usb_device_data.DeviceDisconnected], al
++        mov     [ebx+usb_device_data.OutHalted], al
++        mov     [ebx+usb_device_data.InHalted], al
+ ; 2e. There is one reference: a connected USB device.
+         inc     eax
+         mov     [ebx+usb_device_data.NumReferences], eax
+@@ -1212,6 +1277,8 @@
+         jz      .free
+ ; 9f. Save result.
+         mov     [ebx+usb_device_data.OutPipe+ecx*4], eax
++        movzx   eax, [esi+endpoint_descr.bEndpointAddress]
++        mov     [ebx+usb_device_data.OutAddress+ecx*4], eax
+ ; 10. Test whether the second pipe is already opened. If not, continue loop.
+         xor     ecx, 1
+         cmp     [ebx+usb_device_data.OutPipe+ecx*4], 0
+@@ -1735,13 +1802,54 @@
+         ret     8
+ endp
+ 
++; A stick can stop answering in the middle of a transfer. Waiting for it forever
++; would block every program that uses the disk, so a request that takes too long
++; is cancelled, the device is reset (see setup_request) and the same sectors are
++; asked for again, as other systems do.
++READ_TIMEOUT  = 200     ; two seconds, in timer ticks
++WRITE_TIMEOUT = 1000    ; ten seconds: flash memory can take its time
++MAX_ATTEMPTS  = 4
++
+ disk_write:
+         mov     al, SCSI_WRITE10
+-        jmp     disk_read_write
++        jmp     disk_retry
+ 
+ disk_read:
+         mov     al, SCSI_READ10
+ 
++proc disk_retry stdcall uses ebx esi edi, \
++        userdata:dword, buffer:dword, startsector:qword, numsectors:dword
++locals
++command         dd      ?
++wanted          dd      ?
++attempt         dd      ?
++endl
++        mov     [command], eax
++        mov     eax, [numsectors]
++        mov     eax, [eax]
++        mov     [wanted], eax
++        mov     [attempt], 0
++.again:
++        mov     eax, [command]
++        stdcall disk_read_write, [userdata], [buffer], dword [startsector], dword [startsector+4], [numsectors]
++        test    eax, eax
++        jz      .done
++        mov     edx, [userdata]
++        mov     edx, [edx+usb_unit_data.Parent]
++        cmp     [edx+usb_device_data.DeviceDisconnected], 0
++        jnz     .done
++        inc     [attempt]
++        cmp     [attempt], MAX_ATTEMPTS
++        jae     .done
++        DEBUGF 1,'K : usbstor: trying again, attempt %d\n',[attempt]
++        mov     edx, [numsectors]
++        mov     ecx, [wanted]
++        mov     [edx], ecx
++        jmp     .again
++.done:
++        ret
++endp
++
+ ; Reads from the device or writes to the device.
+ proc disk_read_write stdcall uses ebx esi edi, \
+         userdata:dword, buffer:dword, startsector:qword, numsectors:dword
+@@ -1806,10 +1914,38 @@
+         mov     eax, [userdata]
+         mov     ecx, [eax+usb_unit_data.Parent]
+         stdcall queue_request, ecx, read_write_req, [buffer], read_write_callback, esp
+-; 6. Wait for event. This destroys it.
++; 6. Wait for event. This destroys it. If the device is silent for too long,
++; cancel what is in flight: the callbacks then finish the request with an error,
++; so the event always comes and nobody writes to this stack after we return.
++        xor     esi, esi        ; number of timeouts so far
++.wait:
+         mov     eax, [.event]
+         mov     ebx, [.event_code]
+-        invoke  WaitEvent
++        mov     ecx, READ_TIMEOUT
++        cmp     [.command], SCSI_READ10
++        jz      @f
++        mov     ecx, WRITE_TIMEOUT
++@@:
++        push    esi ebp
++        invoke  WaitEventTimeout
++        pop     ebp esi
++        test    eax, eax
++        jnz     .answered
++        inc     esi
++        mov     edi, [.userdata]
++        mov     edi, [edi+usb_unit_data.Parent]
++        DEBUGF 1,'K : usbstor: the device does not answer, cancelling (%d)\n',esi
++        push    esi ebp
++        invoke  USBAbortPipe, [edi+usb_device_data.OutPipe]
++        invoke  USBAbortPipe, [edi+usb_device_data.InPipe]
++        pop     ebp esi
++        cmp     esi, 2          ; the reset request itself may be stuck
++        jb      .wait
++        push    esi ebp
++        invoke  USBAbortPipe, [edi+usb_device_data.ConfigPipe]
++        pop     ebp esi
++        jmp     .wait
++.answered:
+ ; 7. Get the status. If the operation has failed, abort.
+         pop     eax     ; .status
+         pop     ecx ecx ; cleanup .event_code, .event

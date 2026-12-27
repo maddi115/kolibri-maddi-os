@@ -1,6 +1,7 @@
 # No internet: the network chip could not be heard
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🔴 Hard
 
 ## What you see
 

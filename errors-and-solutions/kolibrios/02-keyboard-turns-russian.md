@@ -1,6 +1,7 @@
 # Ctrl+Shift changes the keyboard to Russian
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

@@ -1,6 +1,7 @@
 # `update` says "no update found"
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

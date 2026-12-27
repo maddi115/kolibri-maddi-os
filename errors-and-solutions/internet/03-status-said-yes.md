@@ -1,6 +1,7 @@
 # `status` said yes, but there was no internet
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟢 Easy
 
 ## What you see
 

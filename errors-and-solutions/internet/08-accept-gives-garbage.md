@@ -1,6 +1,7 @@
 # The web server sees visitors that aren't there
 
-**Now:** ✅ Fixed
+**Now:** ✅ Fixed  
+**How hard:** 🟡 Medium
 
 ## What you see
 

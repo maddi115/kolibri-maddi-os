@@ -12,9 +12,11 @@ gcc $F -DNOTLS -c connector/host.c -o build/small.o; kolibri maddis.small build/
 if [ -f build/libtls.a ]; then MORE="--defsym BIGSTACK=1" kolibri maddis build/app.o build/host.o build/libtls.a "$(gcc -m32 -print-libgcc-file-name)"
 else echo "No https part yet, so bin/maddis is still the old one. First: bash connector/tls.sh PATH-TO-KOLIBRIOS-SOURCE"; fi
 gcc $F -c server/hello.c -o build/hello.o; kolibri hello build/hello.o
+gcc $F -c server/sound.c -o build/sound.o; kolibri sound build/sound.o "$(gcc -m32 -print-libgcc-file-name)"
 gcc $F -c server/starter.c -o build/starter.o; kolibri starter build/starter.o
 gcc -Os -static -nostdlib -ffreestanding -fno-stack-protector -fno-asynchronous-unwind-tables -fcf-protection=none -Wl,-z,noseparate-code,--build-id=none -s server/linux.c -o server/hello-linux
 python3 -c "import base64;t=open('web/template.html').read();open('web/index.html','w').write(t.replace('APP_WASM',base64.b64encode(open('app/app.wasm','rb').read()).decode()))"
 # The copy that KolibriOS keeps in memory. kpack comes with the KolibriOS source, programs/other/kpack/kerpack_linux
 command -v kpack >/dev/null && kpack bin/maddis.small bin/maddis.packed || echo "no kpack, so bin/maddis.packed is still the old one"
+python3 pack.py                                                     # what "update" in maddis-os downloads
 ls -l bin app/app.wasm
