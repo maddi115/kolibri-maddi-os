@@ -1,8 +1,12 @@
 # kolibri-maddi-os
 
----DISCLAMIMER im planning to just rewrite the entire thing in x86 (my shell)then withing that making a directory run in wasm sandbox but i think people should really treat this os as a really really cheap server and it is great as is it just needs alot fixes to even get it running. i had trouble getting it run on my USB 8gb vs Qemu withing xubuntu. this os should incredibly meticulously crafted to keep close to x86 as much as possible i was thinking about porting over firefox but i just dont know if it will hurt the os going that direction idk... 
-i even had ideas of having barebones linux like xubuntu xfce running on kolibri a little tiny window perhapss? running under this instead of the other way around. idk if thats a good idea. im going to stop here.
+DISCLAIMER: I'm planning to rewrite the entire thing (my shell) in x86 assembly. Within that, I want to make a directory that runs in a WASM sandbox.
 
+I think people should really treat this OS as a really, really cheap server. It's great as is, but it needs a lot of fixes to even get it running.
+
+I ran it in QEMU on Xubuntu, and I also ran it natively from an 8GB USB drive. Running it natively gave me a lot of hardware connection problems, but I was finally able to fix them. If anything, please take those fixes from my project and put them in the KolibriOS release.
+
+This OS should be meticulously crafted to stay as close to x86 as possible. I was thinking about porting Firefox over, but I don't know if going in that direction would hurt the OS. I also had the idea of running Linux inside Kolibri: KolibriOS would be the main system, and a barebones Linux (like Xubuntu with XFCE) would run in a tiny window inside it. I'm not sure if that's a good idea either, so I'm going to stop here.
 
 A tiny web-ready shell in AssemblyScript, running on [KolibriOS](https://kolibrios.org) x86 assembly.
 
