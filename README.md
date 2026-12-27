@@ -1,6 +1,6 @@
 # kolibri-maddi-os
 
-DISCLAIMER: I'm planning to rewrite the entire thing (my shell) in x86 assembly. Within that, I want to make a directory that runs in a sandbox and thats where the web should live maybe? and thats where web apps are made??? 
+DISCLAIMER: I'm planning to rewrite the entire thing (my shell) in x86 assembly. Within that, I want to make a directory that runs in a sandbox and thats where the web apps are made good idea idk??? ill come back to this later 
 
 I think people should really treat this OS as a really, really cheap server. It's great as is, but it needs a lot of fixes to even get it running.
 
